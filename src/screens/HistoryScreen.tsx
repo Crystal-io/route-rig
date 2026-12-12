@@ -1,10 +1,16 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, StyleSheet, Alert,
-  RefreshControl, TextInput,
+  RefreshControl, TextInput, ActivityIndicator,
 } from 'react-native';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import * as MailComposer from 'expo-mail-composer';
+import * as FileSystem from 'expo-file-system';
 import { DagstaatForm } from '../types';
 import { getAllDagstaten, deleteDagstaat } from '../storage/db';
+import { getProfile } from '../storage/profile';
+import { buildPdfHtml } from '../pdf/template';
 import { useLang } from '../i18n/LanguageContext';
 
 interface Props {
@@ -19,10 +25,19 @@ function formatDate(iso: string) {
   } catch { return iso; }
 }
 
+function todayStr() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+async function deletePdf(uri: string) {
+  try { await FileSystem.deleteAsync(uri, { idempotent: true }); } catch {}
+}
+
 export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
   const { t } = useLang();
   const [items, setItems] = useState<DagstaatForm[]>([]);
   const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
 
   const load = useCallback(async () => {
@@ -32,6 +47,39 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
   }, []);
 
   useEffect(() => { load(); }, [load, refreshTrigger]);
+
+  async function generatePdf(item: DagstaatForm): Promise<string> {
+    const html = buildPdfHtml(item);
+    const { uri } = await Print.printToFileAsync({ html });
+    return uri;
+  }
+
+  async function handlePdf(item: DagstaatForm) {
+    setBusy(true); let uri = '';
+    try {
+      uri = await generatePdf(item);
+      await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: t.pdfDialogTitle });
+    } catch (e: any) { Alert.alert(t.alertError, e.message); }
+    finally { setBusy(false); if (uri) deletePdf(uri); }
+  }
+
+  async function handleEmail(item: DagstaatForm) {
+    const avail = await MailComposer.isAvailableAsync();
+    if (!avail) { Alert.alert(t.alertEmailUnavail, t.alertEmailUnavailMsg); return; }
+    setBusy(true); let uri = '';
+    try {
+      uri = await generatePdf(item);
+      const dateLabel = item.datum || todayStr();
+      const profile = await getProfile();
+      await MailComposer.composeAsync({
+        recipients: profile.emailTo ? [profile.emailTo] : [],
+        subject: `${t.emailSubject} ${item.naam} - ${dateLabel}`,
+        body: t.emailBody(item.naam, dateLabel),
+        attachments: [uri],
+      });
+    } catch (e: any) { Alert.alert(t.alertError, e.message); }
+    finally { setBusy(false); if (uri) setTimeout(() => deletePdf(uri), 10000); }
+  }
 
   async function handleDelete(item: DagstaatForm) {
     Alert.alert(
@@ -77,57 +125,115 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
           clearButtonMode="while-editing"
         />
       </View>
+      {busy && (
+        <View style={s.busyBar}>
+          <ActivityIndicator size="small" color="#1565C0" />
+          <Text style={s.busyTxt}>PDF…</Text>
+        </View>
+      )}
       <FlatList
         style={s.list}
         contentContainerStyle={s.listContent}
         data={filtered}
         keyExtractor={i => i.id}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
-        renderItem={({ item }) => (
-          <TouchableOpacity style={s.card} onPress={() => onOpen(item)}>
-            <View style={s.cardLeft}>
-              <Text style={s.cardDate}>📅 {formatDate(item.datum)}</Text>
-              <Text style={s.cardName}>{item.naam || '—'}</Text>
-              <Text style={s.cardSub}>
-                {item.kenteken}  •  Week {item.weekNr}  •  {item.rows.length} {t.historyRitten}
-              </Text>
-              {(item.beginstandKm && item.eindstandKm) ? (
-                <Text style={s.cardKm}>
-                  🛣 {(parseFloat(item.eindstandKm) - parseFloat(item.beginstandKm)).toFixed(0)} {t.historyKmGereden}
+        renderItem={({ item }) => {
+          const km = (item.beginstandKm && item.eindstandKm)
+            ? (parseFloat(item.eindstandKm) - parseFloat(item.beginstandKm)).toFixed(0)
+            : null;
+          return (
+            <View style={s.card}>
+              {/* Card body — tappable, opens edit */}
+              <TouchableOpacity style={s.cardBody} onPress={() => onOpen(item)} activeOpacity={0.7}>
+                <Text style={s.cardDate}>📅 {formatDate(item.datum)}</Text>
+                <Text style={s.cardName}>{item.naam || '—'}</Text>
+                <Text style={s.cardSub}>
+                  {item.kenteken}  •  Week {item.weekNr}  •  {item.rows.length} {t.historyRitten}
                 </Text>
-              ) : null}
+                {km ? (
+                  <Text style={s.cardKm}>🛣 {km} {t.historyKmGereden}</Text>
+                ) : null}
+              </TouchableOpacity>
+
+              {/* Action column — PDF, Email, Delete */}
+              <View style={s.cardActions}>
+                <TouchableOpacity
+                  style={s.actBtn}
+                  onPress={() => handlePdf(item)}
+                  disabled={busy}
+                >
+                  <Text style={s.actIcon}>📄</Text>
+                  <Text style={s.actLbl}>PDF</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={s.actBtn}
+                  onPress={() => handleEmail(item)}
+                  disabled={busy}
+                >
+                  <Text style={s.actIcon}>✉️</Text>
+                  <Text style={s.actLbl}>Mail</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[s.actBtn, s.actBtnDel]}
+                  onPress={() => handleDelete(item)}
+                >
+                  <Text style={s.actIcon}>🗑</Text>
+                </TouchableOpacity>
+              </View>
             </View>
-            <TouchableOpacity style={s.deleteBtn} onPress={() => handleDelete(item)}>
-              <Text style={s.deleteTxt}>🗑</Text>
-            </TouchableOpacity>
-          </TouchableOpacity>
-        )}
+          );
+        }}
       />
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  searchBar: { backgroundColor: '#fff', paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#e0e0e0' },
+  searchBar: {
+    backgroundColor: '#fff', paddingHorizontal: 14, paddingVertical: 8,
+    borderBottomWidth: 1, borderBottomColor: '#e0e0e0',
+  },
   searchInput: {
     backgroundColor: '#f0f4f8', borderRadius: 10,
     paddingHorizontal: 12, paddingVertical: 8, fontSize: 14,
   },
+  busyBar: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: '#e3f2fd', paddingHorizontal: 14, paddingVertical: 6,
+  },
+  busyTxt: { fontSize: 13, color: '#1565C0' },
   list: { flex: 1, backgroundColor: '#f0f4f8' },
   listContent: { padding: 14 },
+
   card: {
-    backgroundColor: '#fff', borderRadius: 12, padding: 14,
-    marginBottom: 10, flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#fff', borderRadius: 12, marginBottom: 10,
+    flexDirection: 'row', alignItems: 'stretch',
     shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 5, elevation: 2,
+    overflow: 'hidden',
   },
-  cardLeft: { flex: 1 },
-  cardDate: { fontSize: 13, color: '#888', marginBottom: 2 },
+  cardBody: { flex: 1, padding: 14 },
+  cardDate: { fontSize: 12, color: '#888', marginBottom: 2 },
   cardName: { fontSize: 16, fontWeight: '700', color: '#1a1a1a' },
   cardSub: { fontSize: 12, color: '#666', marginTop: 2 },
   cardKm: { fontSize: 12, color: '#1565C0', fontWeight: '600', marginTop: 4 },
-  deleteBtn: { padding: 8 },
-  deleteTxt: { fontSize: 20 },
-  empty: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f0f4f8', padding: 30 },
+
+  cardActions: {
+    flexDirection: 'column', justifyContent: 'space-evenly', alignItems: 'center',
+    backgroundColor: '#f8f9ff', borderLeftWidth: 1, borderLeftColor: '#e8eaf6',
+    width: 56,
+  },
+  actBtn: {
+    alignItems: 'center', justifyContent: 'center',
+    paddingVertical: 6, width: '100%',
+  },
+  actBtnDel: { borderTopWidth: 1, borderTopColor: '#e8eaf6' },
+  actIcon: { fontSize: 18 },
+  actLbl: { fontSize: 9, color: '#888', fontWeight: '600', marginTop: 1 },
+
+  empty: {
+    flex: 1, justifyContent: 'center', alignItems: 'center',
+    backgroundColor: '#f0f4f8', padding: 30,
+  },
   emptyIcon: { fontSize: 60, marginBottom: 16 },
   emptyTxt: { fontSize: 18, fontWeight: '600', color: '#333', textAlign: 'center' },
   emptyHint: { fontSize: 13, color: '#888', textAlign: 'center', marginTop: 8 },

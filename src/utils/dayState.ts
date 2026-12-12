@@ -80,8 +80,8 @@ export function getFieldVisibility(werkzaamheden: string): FieldVisibility {
 
   return {
     timeType: meta?.timeType ?? 'both',
-    // km: shown for arrival events (you just drove here)
-    odometer: has('start', 'stop', 'decouple', 'drop off'),
+    // km: shown whenever driver just drove to this location (all 6 activities)
+    odometer: has('start', 'stop', 'couple', 'decouple', 'pick up', 'drop off'),
     // container: shown when a container is involved
     container: has('couple', 'pick up', 'drop off', 'decouple'),
     // rit nr: shown for billable events

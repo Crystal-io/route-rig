@@ -5,15 +5,10 @@ import {
   KeyboardAvoidingView, Platform,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import * as Print from 'expo-print';
-import * as Sharing from 'expo-sharing';
-import * as MailComposer from 'expo-mail-composer';
-import * as FileSystem from 'expo-file-system';
 import { DagstaatForm, TripRow } from '../types';
 import { saveDagstaat } from '../storage/db';
 import { saveDraft, loadDraft, clearDraft } from '../storage/draft';
 import { getProfile } from '../storage/profile';
-import { buildPdfHtml } from '../pdf/template';
 import { useLang } from '../i18n/LanguageContext';
 import TripRowCard from '../components/TripRowCard';
 import EventSummaryCard from '../components/EventSummaryCard';
@@ -88,10 +83,6 @@ function extractKmFromRows(rows: TripRow[]): { begin: string; eind: string } {
   return { begin: valid[0].kmStand, eind: valid[valid.length - 1].kmStand };
 }
 
-async function deletePdf(uri: string) {
-  try { await FileSystem.deleteAsync(uri, { idempotent: true }); } catch {}
-}
-
 interface Props {
   initialForm?: DagstaatForm;
   onSaved?: () => void;
@@ -124,7 +115,6 @@ function LabeledInput({ label, value, onChange, placeholder, numeric, multiline,
 export default function FormScreen({ initialForm, onSaved, skipDraft }: Props) {
   const { t } = useLang();
   const [form, setForm] = useState<DagstaatForm | null>(null);
-  const [busy, setBusy] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -156,7 +146,12 @@ export default function FormScreen({ initialForm, onSaved, skipDraft }: Props) {
     if (!form || draftPaused.current) return;
     if (draftTimer.current) clearTimeout(draftTimer.current);
     draftTimer.current = setTimeout(() => {
-      if (!draftPaused.current) saveDraft(form);
+      if (!draftPaused.current) {
+        saveDraft(form);
+        // Auto-save to history once at least one event is committed
+        const hasEvents = form.rows.some(r => r.werkzaamheden.trim() !== '');
+        if (hasEvents) { saveDagstaat(form).then(() => onSaved?.()); }
+      }
     }, 1500);
     return () => { if (draftTimer.current) clearTimeout(draftTimer.current); };
   }, [form]);
@@ -208,58 +203,6 @@ export default function FormScreen({ initialForm, onSaved, skipDraft }: Props) {
     setForm(f => f ? { ...f, rows, beginstandKm: begin, eindstandKm: eind, updatedAt: new Date().toISOString() } : f);
   }
 
-  async function handleSave() {
-    if (!form) return;
-    if (!form.naam.trim()) { Alert.alert(t.alertRequired, t.alertRequiredMsg); return; }
-    draftPaused.current = true;
-    if (draftTimer.current) clearTimeout(draftTimer.current);
-    await saveDagstaat(form);
-    await clearDraft();
-    Alert.alert(t.alertSaved, t.alertSavedMsg);
-    onSaved?.();
-  }
-
-  async function generatePdf(): Promise<string> {
-    if (!form) throw new Error('No form');
-    const html = buildPdfHtml(form);
-    const { uri } = await Print.printToFileAsync({ html });
-    return uri;
-  }
-
-  function validateForExport(): boolean {
-    if (!form) return false;
-    if (!form.naam.trim()) { Alert.alert(t.alertRequired, t.alertRequiredMsg); return false; }
-    return true;
-  }
-
-  async function handlePdf() {
-    if (!validateForExport()) return;
-    setBusy(true); let uri = '';
-    try {
-      uri = await generatePdf();
-      await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: t.pdfDialogTitle });
-    } catch (e: any) { Alert.alert(t.alertError, e.message); }
-    finally { setBusy(false); if (uri) deletePdf(uri); }
-  }
-
-  async function handleEmail() {
-    if (!form || !validateForExport()) return;
-    const avail = await MailComposer.isAvailableAsync();
-    if (!avail) { Alert.alert(t.alertEmailUnavail, t.alertEmailUnavailMsg); return; }
-    setBusy(true); let uri = '';
-    try {
-      uri = await generatePdf();
-      const dateLabel = form.datum || todayStr();
-      const profile = await getProfile();
-      await MailComposer.composeAsync({
-        recipients: profile.emailTo ? [profile.emailTo] : [],
-        subject: `${t.emailSubject} ${form.naam} - ${dateLabel}`,
-        body: t.emailBody(form.naam, dateLabel),
-        attachments: [uri],
-      });
-    } catch (e: any) { Alert.alert(t.alertError, e.message); }
-    finally { setBusy(false); if (uri) setTimeout(() => deletePdf(uri), 10000); }
-  }
 
   if (!form) {
     return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}><ActivityIndicator color="#1565C0" /></View>;
@@ -447,18 +390,6 @@ export default function FormScreen({ initialForm, onSaved, skipDraft }: Props) {
           <LabeledInput label={t.fieldOverige} value={form.overigeOpmerkingen} onChange={v => set('overigeOpmerkingen', v)} multiline />
         </View>
 
-        <View style={s.actions}>
-          {busy && <ActivityIndicator style={{ marginBottom: 10 }} color="#1565C0" />}
-          <TouchableOpacity style={s.btnSave} onPress={handleSave} disabled={busy}>
-            <Text style={s.btnTxt}>{t.btnSave}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={s.btnPdf} onPress={handlePdf} disabled={busy}>
-            <Text style={s.btnTxt}>{t.btnPdf}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={s.btnEmail} onPress={handleEmail} disabled={busy}>
-            <Text style={s.btnTxt}>{t.btnEmail}</Text>
-          </TouchableOpacity>
-        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -532,9 +463,4 @@ const s = StyleSheet.create({
   dayDoneTxt: { color: '#2e7d32', fontWeight: '700', fontSize: 14 },
   customAddBtn: { borderWidth: 1, borderColor: '#2e7d32', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
   customAddTxt: { color: '#2e7d32', fontSize: 13, fontWeight: '600' },
-  actions: { gap: 10 },
-  btnSave: { backgroundColor: '#2e7d32', borderRadius: 10, padding: 14, alignItems: 'center' },
-  btnPdf: { backgroundColor: '#1565C0', borderRadius: 10, padding: 14, alignItems: 'center' },
-  btnEmail: { backgroundColor: '#6a1b9a', borderRadius: 10, padding: 14, alignItems: 'center' },
-  btnTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
 });
