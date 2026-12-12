@@ -25,7 +25,7 @@ export const ACTIVITY_META: Record<string, ActivityMeta> = {
     label: 'Stop',    icon: '⏹️',
     borderColor: '#e53935', activeBg: '#c62828', activeText: '#fff',
     inactiveBg: '#fff5f5', inactiveText: '#c62828',
-    timeType: 'vertrek',
+    timeType: 'aankomst', // driver arrives at end location → aankomsttijd
   },
   couple: {
     label: 'Couple',  icon: '🔗',

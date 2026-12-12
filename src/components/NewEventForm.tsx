@@ -135,6 +135,15 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
       Alert.alert('Selecteer een activiteit');
       return;
     }
+    // Required time field based on activity
+    if (fields.timeType === 'aankomst' && !draft.aankomsttijd) {
+      Alert.alert('Vul aankomsttijd in');
+      return;
+    }
+    if (fields.timeType === 'vertrek' && !draft.vertrektijd) {
+      Alert.alert('Vul vertrektijd in');
+      return;
+    }
     onSave({ ...draft });
   }
 
@@ -188,8 +197,15 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
             </>
           ) : (
             <>
-              <Text style={styles.fieldLabel}>{timeLabel}</Text>
-              <TimePicker value={timeValue} onChange={handleTimeChange} />
+              <Text style={styles.fieldLabel}>
+                {timeLabel}
+                <Text style={styles.required}> *</Text>
+              </Text>
+              <TimePicker
+                value={timeValue}
+                onChange={handleTimeChange}
+                required={!timeValue}
+              />
             </>
           )}
         </View>
@@ -291,6 +307,7 @@ const styles = StyleSheet.create({
   timeCol: { width: 100 },
 
   fieldLabel: { fontSize: 10, color: '#555', fontWeight: '600', textTransform: 'uppercase', marginBottom: 3 },
+  required: { color: '#e53935', fontSize: 11 },
   input: {
     borderWidth: 1, borderColor: '#ccc', borderRadius: 6,
     paddingHorizontal: 8, paddingVertical: 6, fontSize: 14, backgroundColor: '#fff',

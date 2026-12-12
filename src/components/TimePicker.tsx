@@ -5,6 +5,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 interface Props {
   value: string; // "HH:MM" or ""
   onChange: (v: string) => void;
+  required?: boolean; // show red border when empty
 }
 
 function now(): Date {
@@ -24,7 +25,7 @@ function fmt(d: Date): string {
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
 
-export default function TimePicker({ value, onChange }: Props) {
+export default function TimePicker({ value, onChange, required }: Props) {
   const [show, setShow] = useState(false);
 
   function handlePress() {
@@ -34,7 +35,10 @@ export default function TimePicker({ value, onChange }: Props) {
 
   return (
     <View>
-      <TouchableOpacity style={styles.btn} onPress={handlePress}>
+      <TouchableOpacity
+        style={[styles.btn, required && !value && styles.btnRequired]}
+        onPress={handlePress}
+      >
         <Text style={[styles.txt, !value && styles.placeholder]}>{value || 'HH:MM'}</Text>
         <Text style={styles.icon}>🕐</Text>
       </TouchableOpacity>
@@ -61,6 +65,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     minHeight: 36,
   },
+  btnRequired: { borderColor: '#e53935', borderWidth: 1.5 },
   txt: { fontSize: 15, color: '#333', fontWeight: '500' },
   placeholder: { color: '#aaa' },
   icon: { fontSize: 15 },
