@@ -1,15 +1,22 @@
 {
   "expo": {
-    "name": "Driver",
-    "slug": "Driver",
-    "version": "1.0.0",
+    "name": "Dagstaat Chatos",
+    "slug": "dagstaat-chatos",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#1565C0"
+    },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.darkwingduck.dagstaatchatos"
     },
     "android": {
+      "package": "com.darkwingduck.dagstaatchatos",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -20,6 +27,24 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-sharing",
+      "expo-mail-composer",
+      "@react-native-community/datetimepicker"
+    ],
+    "backgroundColor": "#1565C0",
+    "extra": {
+      "eas": {
+        "projectId": "bb27812c-b5ad-4be7-b129-e9f6252cd69f"
+      }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/bb27812c-b5ad-4be7-b129-e9f6252cd69f"
     }
   }
 }

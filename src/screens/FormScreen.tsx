@@ -1,0 +1,470 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  View, Text, TextInput, ScrollView, TouchableOpacity,
+  Switch, StyleSheet, Alert, ActivityIndicator,
+  KeyboardAvoidingView, Platform,
+} from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import * as MailComposer from 'expo-mail-composer';
+import * as FileSystem from 'expo-file-system';
+import { DagstaatForm, TripRow } from '../types';
+import { saveDagstaat } from '../storage/db';
+import { saveDraft, loadDraft, clearDraft } from '../storage/draft';
+import { getProfile } from '../storage/profile';
+import { buildPdfHtml } from '../pdf/template';
+import { useLang } from '../i18n/LanguageContext';
+import TripRowCard from '../components/TripRowCard';
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function todayStr() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function isoWeekNr(d: Date): string {
+  const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7));
+  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+  return String(Math.ceil((((date.getTime() - yearStart.getTime()) / 86400000) + 1) / 7));
+}
+
+function parseDatum(datum: string): Date {
+  const d = datum ? new Date(datum + 'T00:00:00') : new Date();
+  return isNaN(d.getTime()) ? new Date() : d;
+}
+
+function emptyRow(): TripRow {
+  return {
+    id: uid(),
+    plaatsnaam: '',
+    kmStand: '',
+    aankomsttijd: '',
+    vertrektijd: '',
+    dagTotaal: '',
+    genotenPauze: '',
+    correctieCao: '',
+    containerNr: '',
+    ritNr: '',
+    werkzaamheden: '',
+  };
+}
+
+async function buildEmptyForm(): Promise<DagstaatForm> {
+  const profile = await getProfile();
+  const now = new Date().toISOString();
+  const today = new Date();
+  return {
+    id: uid(),
+    datum: todayStr(),
+    kenteken: profile.kenteken,
+    weekNr: isoWeekNr(today),
+    naam: profile.naam,
+    onJaNee: false,
+    dagtotaalMaut: '',
+    rows: [emptyRow()],
+    beginstandKm: '',
+    eindstandKm: '',
+    aantalLitersDiesel: '',
+    aantalLitersAdBleu: '',
+    aantalLitersMotorOlie: '',
+    opmerkingen: '',
+    overigeOpmerkingen: '',
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/** Extract first/last valid km from rows for auto-fill */
+function extractKmFromRows(rows: TripRow[]): { begin: string; eind: string } {
+  const valid = rows.filter(r => r.kmStand.trim() !== '');
+  if (valid.length === 0) return { begin: '', eind: '' };
+  return { begin: valid[0].kmStand, eind: valid[valid.length - 1].kmStand };
+}
+
+async function deletePdf(uri: string) {
+  try { await FileSystem.deleteAsync(uri, { idempotent: true }); } catch {}
+}
+
+interface Props {
+  initialForm?: DagstaatForm;
+  onSaved?: () => void;
+  skipDraft?: boolean;
+}
+
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={s.infoRow}>
+      <Text style={s.infoLabel}>{label}</Text>
+      <Text style={s.infoValue}>{value || '—'}</Text>
+    </View>
+  );
+}
+
+function LabeledInput({ label, value, onChange, placeholder, numeric, multiline, capitalize }: {
+  label: string; value: string; onChange: (v: string) => void;
+  placeholder?: string; numeric?: boolean; multiline?: boolean;
+  capitalize?: 'none' | 'sentences' | 'words' | 'characters';
+}) {
+  return (
+    <View style={s.field}>
+      <Text style={s.fieldLabel}>{label}</Text>
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        keyboardType={numeric ? 'numeric' : 'default'}
+        multiline={multiline}
+        numberOfLines={multiline ? 3 : 1}
+        autoCapitalize={capitalize ?? 'sentences'}
+        autoCorrect={false}
+        style={[s.input, multiline && s.inputMulti]}
+      />
+    </View>
+  );
+}
+
+export default function FormScreen({ initialForm, onSaved, skipDraft }: Props) {
+  const { t } = useLang();
+  const [form, setForm] = useState<DagstaatForm | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [showDatePicker, setShowDatePicker] = useState(false);
+
+  const draftPaused = useRef(false);
+  const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    async function init() {
+      if (initialForm) { draftPaused.current = true; setForm(initialForm); return; }
+      if (skipDraft) {
+        await clearDraft();
+        const f = await buildEmptyForm();
+        draftPaused.current = false; setForm(f); return;
+      }
+      const draft = await loadDraft();
+      if (draft) {
+        Alert.alert(t.draftRestored, t.draftRestoredMsg);
+        draftPaused.current = false; setForm(draft);
+      } else {
+        const f = await buildEmptyForm();
+        draftPaused.current = false; setForm(f);
+      }
+    }
+    init();
+  }, []);
+
+  useEffect(() => {
+    if (!form || draftPaused.current) return;
+    if (draftTimer.current) clearTimeout(draftTimer.current);
+    draftTimer.current = setTimeout(() => {
+      if (!draftPaused.current) saveDraft(form);
+    }, 1500);
+    return () => { if (draftTimer.current) clearTimeout(draftTimer.current); };
+  }, [form]);
+
+  function set<K extends keyof DagstaatForm>(key: K, val: DagstaatForm[K]) {
+    setForm(f => f ? { ...f, [key]: val, updatedAt: new Date().toISOString() } : f);
+  }
+
+  function updateRow(index: number, row: TripRow) {
+    if (!form) return;
+    const rows = [...form.rows];
+    rows[index] = row;
+    // Auto-sync daily begin/end KM from rows
+    const { begin, eind } = extractKmFromRows(rows);
+    setForm(f => f ? {
+      ...f, rows,
+      beginstandKm: begin,
+      eindstandKm: eind,
+      updatedAt: new Date().toISOString(),
+    } : f);
+  }
+
+  function addRow() {
+    if (!form) return;
+    set('rows', [...form.rows, emptyRow()]);
+  }
+
+  function deleteRow(index: number) {
+    if (!form || form.rows.length <= 1) return;
+    const rows = form.rows.filter((_, i) => i !== index);
+    const { begin, eind } = extractKmFromRows(rows);
+    setForm(f => f ? { ...f, rows, beginstandKm: begin, eindstandKm: eind, updatedAt: new Date().toISOString() } : f);
+  }
+
+  async function handleSave() {
+    if (!form) return;
+    if (!form.naam.trim()) { Alert.alert(t.alertRequired, t.alertRequiredMsg); return; }
+    draftPaused.current = true;
+    if (draftTimer.current) clearTimeout(draftTimer.current);
+    await saveDagstaat(form);
+    await clearDraft();
+    Alert.alert(t.alertSaved, t.alertSavedMsg);
+    onSaved?.();
+  }
+
+  async function generatePdf(): Promise<string> {
+    if (!form) throw new Error('No form');
+    const html = buildPdfHtml(form);
+    const { uri } = await Print.printToFileAsync({ html });
+    return uri;
+  }
+
+  function validateForExport(): boolean {
+    if (!form) return false;
+    if (!form.naam.trim()) { Alert.alert(t.alertRequired, t.alertRequiredMsg); return false; }
+    return true;
+  }
+
+  async function handlePdf() {
+    if (!validateForExport()) return;
+    setBusy(true); let uri = '';
+    try {
+      uri = await generatePdf();
+      await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: t.pdfDialogTitle });
+    } catch (e: any) { Alert.alert(t.alertError, e.message); }
+    finally { setBusy(false); if (uri) deletePdf(uri); }
+  }
+
+  async function handleEmail() {
+    if (!form || !validateForExport()) return;
+    const avail = await MailComposer.isAvailableAsync();
+    if (!avail) { Alert.alert(t.alertEmailUnavail, t.alertEmailUnavailMsg); return; }
+    setBusy(true); let uri = '';
+    try {
+      uri = await generatePdf();
+      const dateLabel = form.datum || todayStr();
+      const profile = await getProfile();
+      await MailComposer.composeAsync({
+        recipients: profile.emailTo ? [profile.emailTo] : [],
+        subject: `${t.emailSubject} ${form.naam} - ${dateLabel}`,
+        body: t.emailBody(form.naam, dateLabel),
+        attachments: [uri],
+      });
+    } catch (e: any) { Alert.alert(t.alertError, e.message); }
+    finally { setBusy(false); if (uri) setTimeout(() => deletePdf(uri), 10000); }
+  }
+
+  if (!form) {
+    return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}><ActivityIndicator color="#1565C0" /></View>;
+  }
+
+  const { begin: autoBegin, eind: autoEind } = extractKmFromRows(form.rows);
+  const totaalKm = (() => {
+    const b = parseFloat(autoBegin) || 0;
+    const e = parseFloat(autoEind) || 0;
+    return e > b ? (e - b).toString() : '—';
+  })();
+
+  const datumDate = parseDatum(form.datum);
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={80}>
+      <ScrollView style={s.scroll} contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
+
+        {/* ── Daily Log Info (read-only) ── */}
+        <View style={s.section}>
+          <View style={s.sectionHeader}>
+            <Text style={s.sectionTitle}>{t.sectionInfo}</Text>
+            <Text style={s.sectionHint}>auto-filled</Text>
+          </View>
+
+          {/* Date – editable */}
+          <View style={s.row2}>
+            <View style={s.flex1}>
+              <View style={s.field}>
+                <Text style={s.fieldLabel}>{t.fieldDatum}</Text>
+                <TouchableOpacity style={s.dateBtn} onPress={() => setShowDatePicker(true)}>
+                  <Text style={s.dateBtnTxt}>{form.datum || 'YYYY-MM-DD'}</Text>
+                  <Text style={s.dateIcon}>📅</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+            <View style={s.flex1}>
+              <View style={s.field}>
+                <Text style={s.fieldLabel}>{t.fieldWeekNr}</Text>
+                <View style={s.readonlyField}>
+                  <Text style={s.readonlyTxt}>{form.weekNr || '—'}</Text>
+                </View>
+              </View>
+            </View>
+          </View>
+
+          {showDatePicker && (
+            <DateTimePicker
+              value={datumDate}
+              mode="date"
+              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+              onChange={(_, date) => {
+                setShowDatePicker(false);
+                if (date) { set('datum', date.toISOString().slice(0, 10)); set('weekNr', isoWeekNr(date)); }
+              }}
+            />
+          )}
+
+          <InfoRow label={t.fieldNaam} value={form.naam} />
+          <InfoRow label={t.fieldKenteken} value={form.kenteken} />
+          <Text style={s.settingsHint}>✏️ Edit name & plate in Settings</Text>
+
+          {/* Maut + ON — still editable (daily values) */}
+          <View style={[s.row2, { marginTop: 8 }]}>
+            <View style={s.flex1}>
+              <LabeledInput label={t.fieldMaut} value={form.dagtotaalMaut} onChange={v => set('dagtotaalMaut', v)} numeric capitalize="none" />
+            </View>
+            <View style={[s.flex1, s.switchRow]}>
+              <Text style={s.fieldLabel}>{t.fieldOn}</Text>
+              <Switch value={form.onJaNee} onValueChange={v => set('onJaNee', v)} trackColor={{ true: '#1565C0' }} />
+              <Text style={s.switchLabel}>{form.onJaNee ? t.onJa : t.onNee}</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* ── Trips ── */}
+        <View style={s.section}>
+          <Text style={s.sectionTitle}>{t.sectionTrips}</Text>
+          {form.rows.map((row, i) => (
+            <TripRowCard
+              key={row.id}
+              row={row}
+              index={i}
+              previousKm={i > 0 ? form.rows[i - 1].kmStand : undefined}
+              onChange={r => updateRow(i, r)}
+              onDelete={() => deleteRow(i)}
+              canDelete={form.rows.length > 1}
+            />
+          ))}
+          <TouchableOpacity style={s.addBtn} onPress={addRow}>
+            <Text style={s.addBtnTxt}>{t.btnAddRow}</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* ── Mileage (auto) ── */}
+        <View style={s.section}>
+          <View style={s.sectionHeader}>
+            <Text style={s.sectionTitle}>{t.sectionKm}</Text>
+            <Text style={s.sectionHint}>km: auto from trips</Text>
+          </View>
+
+          <View style={s.row2}>
+            <View style={s.flex1}>
+              <View style={s.field}>
+                <Text style={s.fieldLabel}>{t.fieldBeginKm}</Text>
+                <View style={s.readonlyField}>
+                  <Text style={s.readonlyTxt}>{autoBegin || '—'}</Text>
+                </View>
+              </View>
+            </View>
+            <View style={s.flex1}>
+              <View style={s.field}>
+                <Text style={s.fieldLabel}>{t.fieldEindKm}</Text>
+                <View style={s.readonlyField}>
+                  <Text style={s.readonlyTxt}>{autoEind || '—'}</Text>
+                </View>
+              </View>
+            </View>
+          </View>
+
+          <View style={s.totaalRow}>
+            <Text style={s.totaalLabel}>{t.fieldTotaalKm} </Text>
+            <Text style={s.totaalValue}>{totaalKm} km</Text>
+          </View>
+
+          <View style={s.row3}>
+            <View style={s.flex1}>
+              <LabeledInput label={t.fieldDiesel} value={form.aantalLitersDiesel} onChange={v => set('aantalLitersDiesel', v)} numeric capitalize="none" />
+            </View>
+            <View style={s.flex1}>
+              <LabeledInput label={t.fieldAdBleu} value={form.aantalLitersAdBleu} onChange={v => set('aantalLitersAdBleu', v)} numeric capitalize="none" />
+            </View>
+            <View style={s.flex1}>
+              <LabeledInput label={t.fieldOlie} value={form.aantalLitersMotorOlie} onChange={v => set('aantalLitersMotorOlie', v)} numeric capitalize="none" />
+            </View>
+          </View>
+        </View>
+
+        {/* ── Remarks ── */}
+        <View style={s.section}>
+          <Text style={s.sectionTitle}>{t.sectionRemarks}</Text>
+          <LabeledInput label={t.fieldOpmerkingen} value={form.opmerkingen} onChange={v => set('opmerkingen', v)} multiline />
+          <LabeledInput label={t.fieldOverige} value={form.overigeOpmerkingen} onChange={v => set('overigeOpmerkingen', v)} multiline />
+        </View>
+
+        <View style={s.actions}>
+          {busy && <ActivityIndicator style={{ marginBottom: 10 }} color="#1565C0" />}
+          <TouchableOpacity style={s.btnSave} onPress={handleSave} disabled={busy}>
+            <Text style={s.btnTxt}>{t.btnSave}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.btnPdf} onPress={handlePdf} disabled={busy}>
+            <Text style={s.btnTxt}>{t.btnPdf}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.btnEmail} onPress={handleEmail} disabled={busy}>
+            <Text style={s.btnTxt}>{t.btnEmail}</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const s = StyleSheet.create({
+  scroll: { flex: 1, backgroundColor: '#f0f4f8' },
+  container: { padding: 14, paddingBottom: 40 },
+  section: {
+    backgroundColor: '#fff', borderRadius: 12, padding: 14,
+    marginBottom: 14, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 5, elevation: 2,
+  },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  sectionTitle: { fontSize: 15, fontWeight: '700', color: '#1565C0' },
+  sectionHint: { fontSize: 11, color: '#90a4ae', fontStyle: 'italic' },
+  field: { marginBottom: 10 },
+  fieldLabel: { fontSize: 11, color: '#555', fontWeight: '600', marginBottom: 4, textTransform: 'uppercase' },
+  input: {
+    borderWidth: 1, borderColor: '#ddd', borderRadius: 8,
+    paddingHorizontal: 10, paddingVertical: 8, fontSize: 15, backgroundColor: '#fafafa',
+  },
+  inputMulti: { height: 70, textAlignVertical: 'top' },
+  // read-only display fields
+  readonlyField: {
+    borderWidth: 1, borderColor: '#e8e8e8', borderRadius: 8,
+    paddingHorizontal: 10, paddingVertical: 9, backgroundColor: '#f7f7f7',
+  },
+  readonlyTxt: { fontSize: 15, color: '#444', fontWeight: '500' },
+  infoRow: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: '#f0f0f0',
+  },
+  infoLabel: { fontSize: 12, color: '#777', fontWeight: '600', textTransform: 'uppercase' },
+  infoValue: { fontSize: 15, color: '#222', fontWeight: '500' },
+  settingsHint: { fontSize: 11, color: '#90a4ae', marginTop: 4, marginBottom: 2, fontStyle: 'italic' },
+  dateBtn: {
+    borderWidth: 1, borderColor: '#ddd', borderRadius: 8,
+    paddingHorizontal: 10, paddingVertical: 8, backgroundColor: '#fafafa',
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+  },
+  dateBtnTxt: { fontSize: 15, color: '#333' },
+  dateIcon: { fontSize: 16 },
+  row2: { flexDirection: 'row', gap: 10 },
+  row3: { flexDirection: 'row', gap: 6 },
+  flex1: { flex: 1 },
+  switchRow: { alignItems: 'center', flexDirection: 'row', gap: 8, paddingTop: 20 },
+  switchLabel: { fontSize: 15, color: '#333' },
+  totaalRow: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#e3f2fd', borderRadius: 8, padding: 10, marginBottom: 10,
+  },
+  totaalLabel: { fontSize: 13, color: '#1565C0', fontWeight: '600' },
+  totaalValue: { fontSize: 16, color: '#0d47a1', fontWeight: '700' },
+  addBtn: {
+    borderWidth: 2, borderStyle: 'dashed', borderColor: '#1565C0',
+    borderRadius: 10, padding: 12, alignItems: 'center',
+  },
+  addBtnTxt: { color: '#1565C0', fontSize: 15, fontWeight: '600' },
+  actions: { gap: 10 },
+  btnSave: { backgroundColor: '#2e7d32', borderRadius: 10, padding: 14, alignItems: 'center' },
+  btnPdf: { backgroundColor: '#1565C0', borderRadius: 10, padding: 14, alignItems: 'center' },
+  btnEmail: { backgroundColor: '#6a1b9a', borderRadius: 10, padding: 14, alignItems: 'center' },
+  btnTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
+});
