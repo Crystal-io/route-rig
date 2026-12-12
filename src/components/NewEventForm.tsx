@@ -40,7 +40,7 @@ function validateContainerNr(raw: string): string | null {
   return null;
 }
 
-const ALL_ACTIVITIES = ['start', 'stop', 'couple', 'decouple', 'pick up', 'drop off'] as const;
+const ALL_ACTIVITIES = ['start', 'couple', 'decouple', 'pick up', 'drop off', 'stop'] as const;
 
 function makeDraft(dayState: DayStateSummary): TripRow {
   const suggested = dayState.suggestions[0] ?? '';

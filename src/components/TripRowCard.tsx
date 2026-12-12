@@ -40,7 +40,7 @@ function calcDagTotaal(aankomst: string, vertrek: string, pauseMin: string): str
 }
 
 // All activities in display order: suggested ones can be highlighted by parent
-const ALL_ACTIVITIES = ['start', 'stop', 'couple', 'decouple', 'pick up', 'drop off'] as const;
+const ALL_ACTIVITIES = ['start', 'couple', 'decouple', 'pick up', 'drop off', 'stop'] as const;
 
 interface Props {
   row: TripRow;
