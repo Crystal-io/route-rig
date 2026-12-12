@@ -1,80 +1,137 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 
 interface Props {
   value: string;
   onChange: (v: string) => void;
-  previousValue?: string; // last known odometer for validation
+  previousValue?: string;
 }
 
 const MAX_JUMP = 500;
 
-function validate(val: string, prev: string | undefined): string | null {
-  const n = parseInt(val, 10);
-  if (isNaN(n)) return null;
-  if (prev !== undefined && prev !== '') {
-    const p = parseInt(prev, 10);
-    if (!isNaN(p)) {
-      if (n < p) return `↑ Must be ≥ ${p}`;
-      if (n > p + MAX_JUMP) return `↑ Max +${MAX_JUMP} km from ${p}`;
-    }
-  }
-  return null;
+type DeltaState =
+  | { kind: 'ok'; km: number }
+  | { kind: 'error'; msg: string }
+  | { kind: 'none' };
+
+function calcDelta(value: string, prev: string | undefined): DeltaState {
+  if (!prev || !value) return { kind: 'none' };
+  const n = parseInt(value, 10);
+  const p = parseInt(prev, 10);
+  if (isNaN(n) || isNaN(p)) return { kind: 'none' };
+  const diff = n - p;
+  if (diff < 0) return { kind: 'error', msg: `${diff} km — must be higher` };
+  if (diff > MAX_JUMP) return { kind: 'error', msg: `+${diff} km — max jump is ${MAX_JUMP}` };
+  return { kind: 'ok', km: diff };
 }
 
 export default function OdometerInput({ value, onChange, previousValue }: Props) {
-  const error = validate(value, previousValue);
-  const num = parseInt(value, 10);
+  const inputRef = useRef<TextInput>(null);
+  const delta = calcDelta(value, previousValue);
 
-  function step(delta: number) {
-    const base = isNaN(num) ? (previousValue ? parseInt(previousValue, 10) || 0 : 0) : num;
-    const next = base + delta;
-    if (next >= 0) onChange(String(next));
+  // Pre-fill with previousValue when field mounts empty
+  useEffect(() => {
+    if (!value && previousValue) {
+      onChange(previousValue);
+    }
+  }, []);
+
+  function handleClear() {
+    onChange('');
+    setTimeout(() => inputRef.current?.focus(), 50);
   }
+
+  const hasError = delta.kind === 'error';
 
   return (
     <View>
-      <View style={styles.row}>
-        <TouchableOpacity style={styles.stepBtn} onPress={() => step(-1)}>
-          <Text style={styles.stepTxt}>−1</Text>
-        </TouchableOpacity>
+      {/* Previous value label */}
+      {previousValue ? (
+        <Text style={styles.prevLabel} selectable>
+          Prev: {previousValue}
+        </Text>
+      ) : null}
+
+      {/* Main input row */}
+      <View style={[styles.box, hasError && styles.boxError]}>
         <TextInput
+          ref={inputRef}
           value={value}
-          onChangeText={onChange}
+          onChangeText={v => onChange(v.replace(/\D/g, ''))}
           keyboardType="numeric"
-          placeholder="1072355"
-          style={[styles.input, error ? styles.inputErr : null]}
+          placeholder={previousValue ?? '1072355'}
+          placeholderTextColor="#aaa"
+          style={styles.input}
           autoCapitalize="none"
           autoCorrect={false}
         />
-        <TouchableOpacity style={styles.stepBtn} onPress={() => step(1)}>
-          <Text style={styles.stepTxt}>+1</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.stepBtn} onPress={() => step(10)}>
-          <Text style={styles.stepTxt}>+10</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.stepBtn} onPress={() => step(50)}>
-          <Text style={styles.stepTxt}>+50</Text>
-        </TouchableOpacity>
+        {value ? (
+          <TouchableOpacity onPress={handleClear} style={styles.clearBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Text style={styles.clearTxt}>✕</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
-      {error && <Text style={styles.error}>{error}</Text>}
+
+      {/* Delta badge */}
+      {delta.kind === 'ok' && delta.km > 0 && (
+        <View style={styles.badgeGood}>
+          <Text style={styles.badgeGoodTxt}>↑ +{delta.km} km</Text>
+        </View>
+      )}
+      {delta.kind === 'ok' && delta.km === 0 && (
+        <View style={styles.badgeNeutral}>
+          <Text style={styles.badgeNeutralTxt}>= same as previous</Text>
+        </View>
+      )}
+      {delta.kind === 'error' && (
+        <View style={styles.badgeBad}>
+          <Text style={styles.badgeBadTxt}>↓ {delta.msg}</Text>
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  prevLabel: {
+    fontSize: 11, color: '#90a4ae', marginBottom: 4,
+    fontStyle: 'italic',
+  },
+  box: {
+    flexDirection: 'row', alignItems: 'center',
+    borderWidth: 1, borderColor: '#ccc', borderRadius: 8,
+    backgroundColor: '#fff', paddingHorizontal: 10,
+  },
+  boxError: { borderColor: '#e53935', borderWidth: 1.5 },
   input: {
-    flex: 1,
-    borderWidth: 1, borderColor: '#ccc', borderRadius: 6,
-    paddingHorizontal: 8, paddingVertical: 6, fontSize: 14, backgroundColor: '#fff',
-    textAlign: 'center',
+    flex: 1, fontSize: 20, fontWeight: '500',
+    color: '#1a1a1a', paddingVertical: 10,
+    letterSpacing: 0.5,
   },
-  inputErr: { borderColor: '#e53935' },
-  stepBtn: {
-    backgroundColor: '#e3f2fd', borderRadius: 5,
-    paddingHorizontal: 6, paddingVertical: 6,
+  clearBtn: { padding: 4 },
+  clearTxt: { fontSize: 15, color: '#aaa' },
+
+  badgeGood: {
+    marginTop: 5, alignSelf: 'flex-start',
+    backgroundColor: '#e8f5e9', borderRadius: 20,
+    paddingHorizontal: 10, paddingVertical: 3,
+    borderWidth: 0.5, borderColor: '#a5d6a7',
   },
-  stepTxt: { fontSize: 11, color: '#1565C0', fontWeight: '700' },
-  error: { fontSize: 11, color: '#e53935', marginTop: 2 },
+  badgeGoodTxt: { fontSize: 12, color: '#2e7d32', fontWeight: '600' },
+
+  badgeNeutral: {
+    marginTop: 5, alignSelf: 'flex-start',
+    backgroundColor: '#f5f5f5', borderRadius: 20,
+    paddingHorizontal: 10, paddingVertical: 3,
+    borderWidth: 0.5, borderColor: '#e0e0e0',
+  },
+  badgeNeutralTxt: { fontSize: 12, color: '#757575', fontWeight: '500' },
+
+  badgeBad: {
+    marginTop: 5, alignSelf: 'flex-start',
+    backgroundColor: '#ffebee', borderRadius: 20,
+    paddingHorizontal: 10, paddingVertical: 3,
+    borderWidth: 0.5, borderColor: '#ef9a9a',
+  },
+  badgeBadTxt: { fontSize: 12, color: '#c62828', fontWeight: '600' },
 });
