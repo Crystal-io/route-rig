@@ -106,6 +106,47 @@ export const translations = {
     actDecouple: 'Ontkoppelen',
     actPickUp: 'Laden',
     actDropOff: 'Lossen',
+
+    // History detail view
+    historyBack: '← Terug',
+    historyDetailNoEvents: 'Geen acties opgeslagen.',
+    historyDone: '✓ Klaar',
+    weekLabel: 'Week',
+    pdfLoading: 'PDF…',
+
+    // Statistics — period switcher
+    statsPeriodDay: '1 dag',
+    statsPeriodWeek: 'Week',
+    statsPeriodMonth: 'Maand',
+    statsPeriodQuarter: '3 maanden',
+
+    // Day-of-week abbreviations (index = getDay(): 0=Zo … 6=Za)
+    dowLabels: ['Zo', 'Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za'] as unknown as readonly string[],
+
+    // Statistics — summary cards
+    statsTotalKm: 'Totaal km',
+    statsAvgHourUnit: 'uur gem/dag',
+    statsWorkHours: 'Werkuren',
+    statsDagstaten: 'Dagstaten',
+
+    // Statistics — chart titles
+    statsKmTitle: '🛣 Km gereden',
+    statsHoursTitle: '⏱ Werkuren',
+    statsActivitiesTitle: '⚡ Activiteiten verdeling',
+    statsPauzeTitle: '☕ Pauze naleving (7 dagen)',
+    statsDieselTitle: '⛽ Diesel verbruik',
+    statsTodayActionsTitle: '📋 Vandaag — acties',
+
+    // Statistics — misc strings
+    statsToday: 'vandaag',
+    statsEuMaxLabel: '9u EU-max',
+    statsHoursNote: 'Rode balk = boven EU daglimiet 9 uur',
+    statsPauzeNote: 'Groen = ≥ 45 min pauze · Oranje = pauze te kort',
+    statsNoData: 'Geen data',
+    statsNoKmData: 'Geen km-data voor deze periode',
+    statsNoHoursData: 'Geen uren-data voor deze periode',
+    statsNoDataTitle: 'Nog geen data beschikbaar',
+    statsNoDataHint: 'Maak dagstaten aan om statistieken te zien.',
   },
 
   en: {
@@ -213,6 +254,47 @@ export const translations = {
     actDecouple: 'Decouple',
     actPickUp: 'Pick up',
     actDropOff: 'Drop off',
+
+    // History detail view
+    historyBack: '← Back',
+    historyDetailNoEvents: 'No events saved.',
+    historyDone: '✓ Done',
+    weekLabel: 'Week',
+    pdfLoading: 'PDF…',
+
+    // Statistics — period switcher
+    statsPeriodDay: '1 day',
+    statsPeriodWeek: 'Week',
+    statsPeriodMonth: 'Month',
+    statsPeriodQuarter: '3 months',
+
+    // Day-of-week abbreviations (index = getDay(): 0=Sun … 6=Sat)
+    dowLabels: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as unknown as readonly string[],
+
+    // Statistics — summary cards
+    statsTotalKm: 'Total km',
+    statsAvgHourUnit: 'hrs avg/day',
+    statsWorkHours: 'Work hours',
+    statsDagstaten: 'Work logs',
+
+    // Statistics — chart titles
+    statsKmTitle: '🛣 Km driven',
+    statsHoursTitle: '⏱ Work hours',
+    statsActivitiesTitle: '⚡ Activity breakdown',
+    statsPauzeTitle: '☕ Break compliance (7 days)',
+    statsDieselTitle: '⛽ Fuel consumption',
+    statsTodayActionsTitle: '📋 Today — events',
+
+    // Statistics — misc strings
+    statsToday: 'today',
+    statsEuMaxLabel: '9h EU-max',
+    statsHoursNote: 'Red bar = exceeds EU daily limit of 9h',
+    statsPauzeNote: 'Green = ≥ 45 min break · Orange = break too short',
+    statsNoData: 'No data',
+    statsNoKmData: 'No km data for this period',
+    statsNoHoursData: 'No hours data for this period',
+    statsNoDataTitle: 'No data available yet',
+    statsNoDataHint: 'Create work logs to see statistics.',
   },
 } as const;
 

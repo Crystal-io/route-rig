@@ -151,7 +151,7 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
         {/* Header */}
         <View style={s.detailHeader}>
           <TouchableOpacity style={s.backBtn} onPress={() => setSelectedItem(null)}>
-            <Text style={s.backTxt}>← Terug</Text>
+            <Text style={s.backTxt}>{t.historyBack}</Text>
           </TouchableOpacity>
           <View style={s.detailMeta}>
             <Text style={s.detailDate}>{formatDate(localForm.datum)}</Text>
@@ -175,13 +175,13 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
         {busy && (
           <View style={s.busyBar}>
             <ActivityIndicator size="small" color="#1565C0" />
-            <Text style={s.busyTxt}>PDF…</Text>
+            <Text style={s.busyTxt}>{t.pdfLoading}</Text>
           </View>
         )}
 
         <ScrollView contentContainerStyle={s.detailContent}>
           {sortedRows.length === 0 && (
-            <Text style={s.detailEmpty}>Geen acties opgeslagen.</Text>
+            <Text style={s.detailEmpty}>{t.historyDetailNoEvents}</Text>
           )}
           {sortedRows.map((row, sortIdx) => {
             const idx = localForm.rows.indexOf(row);
@@ -197,7 +197,7 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
                   canDelete={savedRows.length > 1}
                 />
                 <TouchableOpacity style={s.doneEditBtn} onPress={() => setEditingRowId(null)}>
-                  <Text style={s.doneEditTxt}>✓ Klaar</Text>
+                  <Text style={s.doneEditTxt}>{t.historyDone}</Text>
                 </TouchableOpacity>
               </View>
             ) : (
@@ -248,7 +248,7 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
       {busy && (
         <View style={s.busyBar}>
           <ActivityIndicator size="small" color="#1565C0" />
-          <Text style={s.busyTxt}>PDF…</Text>
+          <Text style={s.busyTxt}>{t.pdfLoading}</Text>
         </View>
       )}
       <FlatList
@@ -267,7 +267,7 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
                 <Text style={s.cardDate}>📅 {formatDate(item.datum)}</Text>
                 <Text style={s.cardName}>{item.naam || '—'}</Text>
                 <Text style={s.cardSub}>
-                  {item.kenteken}  •  Week {item.weekNr}  •  {item.rows.length} {t.historyRitten}
+                  {item.kenteken}  •  {t.weekLabel} {item.weekNr}  •  {item.rows.length} {t.historyRitten}
                 </Text>
                 {km ? <Text style={s.cardKm}>🛣 {km} {t.historyKmGereden}</Text> : null}
               </TouchableOpacity>
