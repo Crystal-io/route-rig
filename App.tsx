@@ -8,8 +8,9 @@ import { clearDraft } from './src/storage/draft';
 import FormScreen from './src/screens/FormScreen';
 import HistoryScreen from './src/screens/HistoryScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
+import StatisticsScreen from './src/screens/StatisticsScreen';
 
-type Tab = 'new' | 'history' | 'settings';
+type Tab = 'new' | 'history' | 'stats' | 'settings';
 
 function LangToggle() {
   const { lang, toggle } = useLang();
@@ -140,6 +141,9 @@ function AppInner() {
         {tab === 'history' && (
           <HistoryScreen onOpen={openFromHistory} refreshTrigger={historyTrigger} />
         )}
+        {tab === 'stats' && (
+          <StatisticsScreen refreshTrigger={historyTrigger} />
+        )}
         {tab === 'settings' && <SettingsScreen />}
       </View>
 
@@ -152,6 +156,10 @@ function AppInner() {
         <TouchableOpacity style={[st.tab, tab === 'history' && st.tabActive]} onPress={() => setTab('history')}>
           <Text style={st.tabIcon}>📂</Text>
           <Text style={[st.tabLabel, tab === 'history' && st.tabLabelActive]}>{t.tabHistory}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[st.tab, tab === 'stats' && st.tabActive]} onPress={() => setTab('stats')}>
+          <Text style={st.tabIcon}>📊</Text>
+          <Text style={[st.tabLabel, tab === 'stats' && st.tabLabelActive]}>{t.tabStats}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[st.tab, tab === 'settings' && st.tabActive]} onPress={() => setTab('settings')}>
           <Text style={st.tabIcon}>⚙️</Text>

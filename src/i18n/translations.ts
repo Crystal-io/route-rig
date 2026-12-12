@@ -6,6 +6,7 @@ export const translations = {
     appSubtitle: 'Dagstaat container',
     tabNew: 'Nieuw',
     tabHistory: 'Geschiedenis',
+    tabStats: 'Statistieken',
     tabSettings: 'Instellingen',
     btnNew: '+ Nieuw',
 
@@ -112,6 +113,7 @@ export const translations = {
     appSubtitle: 'Daily container log',
     tabNew: 'New',
     tabHistory: 'History',
+    tabStats: 'Statistics',
     tabSettings: 'Settings',
     btnNew: '+ New',
 

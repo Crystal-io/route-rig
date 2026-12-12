@@ -1,20 +1,24 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, StyleSheet, Alert,
-  RefreshControl, TextInput, ActivityIndicator,
+  RefreshControl, TextInput, ActivityIndicator, ScrollView,
 } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as MailComposer from 'expo-mail-composer';
 import * as FileSystem from 'expo-file-system';
-import { DagstaatForm } from '../types';
-import { getAllDagstaten, deleteDagstaat } from '../storage/db';
+import { DagstaatForm, TripRow } from '../types';
+import { getAllDagstaten, deleteDagstaat, saveDagstaat } from '../storage/db';
 import { getProfile } from '../storage/profile';
 import { buildPdfHtml } from '../pdf/template';
 import { useLang } from '../i18n/LanguageContext';
+import { findPreviousKm } from '../utils/dayState';
+import EventSummaryCard from '../components/EventSummaryCard';
+import TripRowCard from '../components/TripRowCard';
 
 interface Props {
-  onOpen: (form: DagstaatForm) => void;
+  /** Called only when user explicitly taps "Volledig bewerken" */
+  onOpen?: (form: DagstaatForm) => void;
   refreshTrigger?: number;
 }
 
@@ -25,9 +29,7 @@ function formatDate(iso: string) {
   } catch { return iso; }
 }
 
-function todayStr() {
-  return new Date().toISOString().slice(0, 10);
-}
+function todayStr() { return new Date().toISOString().slice(0, 10); }
 
 async function deletePdf(uri: string) {
   try { await FileSystem.deleteAsync(uri, { idempotent: true }); } catch {}
@@ -40,6 +42,11 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
 
+  // ── Detail view state ──────────────────────────────────────────────────────
+  const [selectedItem, setSelectedItem] = useState<DagstaatForm | null>(null);
+  const [localForm, setLocalForm] = useState<DagstaatForm | null>(null);
+  const [editingRowId, setEditingRowId] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     setLoading(true);
     try { setItems(await getAllDagstaten()); }
@@ -48,6 +55,7 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
 
   useEffect(() => { load(); }, [load, refreshTrigger]);
 
+  // ── PDF / Email helpers ────────────────────────────────────────────────────
   async function generatePdf(item: DagstaatForm): Promise<string> {
     const html = buildPdfHtml(item);
     const { uri } = await Print.printToFileAsync({ html });
@@ -89,12 +97,124 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
         { text: t.deleteCancelBtn, style: 'cancel' },
         {
           text: t.deleteConfirmBtn, style: 'destructive',
-          onPress: async () => { await deleteDagstaat(item.id); load(); },
+          onPress: async () => {
+            await deleteDagstaat(item.id);
+            if (selectedItem?.id === item.id) setSelectedItem(null);
+            load();
+          },
         },
       ]
     );
   }
 
+  // ── Detail view: event editing ─────────────────────────────────────────────
+  function openDetail(item: DagstaatForm) {
+    setSelectedItem(item);
+    setLocalForm(item);
+    setEditingRowId(null);
+  }
+
+  function updateRow(idx: number, row: TripRow) {
+    if (!localForm) return;
+    const rows = [...localForm.rows];
+    rows[idx] = row;
+    const updated = { ...localForm, rows, updatedAt: new Date().toISOString() };
+    setLocalForm(updated);
+    // Persist immediately
+    saveDagstaat(updated).then(() => {
+      setItems(prev => prev.map(i => i.id === updated.id ? updated : i));
+    });
+  }
+
+  function deleteRow(idx: number) {
+    if (!localForm || localForm.rows.length <= 1) return;
+    const rows = localForm.rows.filter((_, i) => i !== idx);
+    const updated = { ...localForm, rows, updatedAt: new Date().toISOString() };
+    setLocalForm(updated);
+    saveDagstaat(updated).then(() => {
+      setItems(prev => prev.map(i => i.id === updated.id ? updated : i));
+    });
+    setEditingRowId(null);
+  }
+
+  // ── DETAIL VIEW ────────────────────────────────────────────────────────────
+  if (selectedItem && localForm) {
+    const savedRows = localForm.rows.filter(r => r.werkzaamheden);
+    const sortedRows = [...savedRows].sort((a, b) => {
+      const ta = a.aankomsttijd || a.vertrektijd || '';
+      const tb = b.aankomsttijd || b.vertrektijd || '';
+      return ta.localeCompare(tb);
+    });
+
+    return (
+      <View style={{ flex: 1, backgroundColor: '#f0f4f8' }}>
+        {/* Header */}
+        <View style={s.detailHeader}>
+          <TouchableOpacity style={s.backBtn} onPress={() => setSelectedItem(null)}>
+            <Text style={s.backTxt}>← Terug</Text>
+          </TouchableOpacity>
+          <View style={s.detailMeta}>
+            <Text style={s.detailDate}>{formatDate(localForm.datum)}</Text>
+            <Text style={s.detailName} numberOfLines={1}>{localForm.naam}</Text>
+          </View>
+          <View style={s.detailActions}>
+            <TouchableOpacity onPress={() => handlePdf(localForm)} disabled={busy} style={s.detailActBtn}>
+              <Text style={s.detailActIcon}>📄</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleEmail(localForm)} disabled={busy} style={s.detailActBtn}>
+              <Text style={s.detailActIcon}>✉️</Text>
+            </TouchableOpacity>
+            {onOpen && (
+              <TouchableOpacity onPress={() => { onOpen(localForm); }} style={s.detailActBtn}>
+                <Text style={s.detailActIcon}>✏️</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+
+        {busy && (
+          <View style={s.busyBar}>
+            <ActivityIndicator size="small" color="#1565C0" />
+            <Text style={s.busyTxt}>PDF…</Text>
+          </View>
+        )}
+
+        <ScrollView contentContainerStyle={s.detailContent}>
+          {sortedRows.length === 0 && (
+            <Text style={s.detailEmpty}>Geen acties opgeslagen.</Text>
+          )}
+          {sortedRows.map((row, sortIdx) => {
+            const idx = localForm.rows.indexOf(row);
+            return editingRowId === row.id ? (
+              <View key={row.id}>
+                <TripRowCard
+                  row={row}
+                  index={idx}
+                  previousKm={findPreviousKm(localForm.rows, idx)}
+                  suggestedActivities={[]}
+                  onChange={r => updateRow(idx, r)}
+                  onDelete={() => deleteRow(idx)}
+                  canDelete={savedRows.length > 1}
+                />
+                <TouchableOpacity style={s.doneEditBtn} onPress={() => setEditingRowId(null)}>
+                  <Text style={s.doneEditTxt}>✓ Klaar</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <EventSummaryCard
+                key={row.id}
+                row={row}
+                isLast={sortIdx === sortedRows.length - 1}
+                onEdit={() => setEditingRowId(row.id)}
+              />
+            );
+          })}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // ── LIST VIEW ──────────────────────────────────────────────────────────────
   const filtered = query.trim()
     ? items.filter(i =>
         i.naam.toLowerCase().includes(query.toLowerCase()) ||
@@ -143,40 +263,24 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
             : null;
           return (
             <View style={s.card}>
-              {/* Card body — tappable, opens edit */}
-              <TouchableOpacity style={s.cardBody} onPress={() => onOpen(item)} activeOpacity={0.7}>
+              <TouchableOpacity style={s.cardBody} onPress={() => openDetail(item)} activeOpacity={0.7}>
                 <Text style={s.cardDate}>📅 {formatDate(item.datum)}</Text>
                 <Text style={s.cardName}>{item.naam || '—'}</Text>
                 <Text style={s.cardSub}>
                   {item.kenteken}  •  Week {item.weekNr}  •  {item.rows.length} {t.historyRitten}
                 </Text>
-                {km ? (
-                  <Text style={s.cardKm}>🛣 {km} {t.historyKmGereden}</Text>
-                ) : null}
+                {km ? <Text style={s.cardKm}>🛣 {km} {t.historyKmGereden}</Text> : null}
               </TouchableOpacity>
-
-              {/* Action column — PDF, Email, Delete */}
               <View style={s.cardActions}>
-                <TouchableOpacity
-                  style={s.actBtn}
-                  onPress={() => handlePdf(item)}
-                  disabled={busy}
-                >
+                <TouchableOpacity style={s.actBtn} onPress={() => handlePdf(item)} disabled={busy}>
                   <Text style={s.actIcon}>📄</Text>
                   <Text style={s.actLbl}>PDF</Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  style={s.actBtn}
-                  onPress={() => handleEmail(item)}
-                  disabled={busy}
-                >
+                <TouchableOpacity style={s.actBtn} onPress={() => handleEmail(item)} disabled={busy}>
                   <Text style={s.actIcon}>✉️</Text>
                   <Text style={s.actLbl}>Mail</Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  style={[s.actBtn, s.actBtnDel]}
-                  onPress={() => handleDelete(item)}
-                >
+                <TouchableOpacity style={[s.actBtn, s.actBtnDel]} onPress={() => handleDelete(item)}>
                   <Text style={s.actIcon}>🗑</Text>
                 </TouchableOpacity>
               </View>
@@ -189,6 +293,7 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
 }
 
 const s = StyleSheet.create({
+  // ── List ──
   searchBar: {
     backgroundColor: '#fff', paddingHorizontal: 14, paddingVertical: 8,
     borderBottomWidth: 1, borderBottomColor: '#e0e0e0',
@@ -204,7 +309,6 @@ const s = StyleSheet.create({
   busyTxt: { fontSize: 13, color: '#1565C0' },
   list: { flex: 1, backgroundColor: '#f0f4f8' },
   listContent: { padding: 14 },
-
   card: {
     backgroundColor: '#fff', borderRadius: 12, marginBottom: 10,
     flexDirection: 'row', alignItems: 'stretch',
@@ -216,20 +320,15 @@ const s = StyleSheet.create({
   cardName: { fontSize: 16, fontWeight: '700', color: '#1a1a1a' },
   cardSub: { fontSize: 12, color: '#666', marginTop: 2 },
   cardKm: { fontSize: 12, color: '#1565C0', fontWeight: '600', marginTop: 4 },
-
   cardActions: {
     flexDirection: 'column', justifyContent: 'space-evenly', alignItems: 'center',
     backgroundColor: '#f8f9ff', borderLeftWidth: 1, borderLeftColor: '#e8eaf6',
     width: 56,
   },
-  actBtn: {
-    alignItems: 'center', justifyContent: 'center',
-    paddingVertical: 6, width: '100%',
-  },
+  actBtn: { alignItems: 'center', justifyContent: 'center', paddingVertical: 6, width: '100%' },
   actBtnDel: { borderTopWidth: 1, borderTopColor: '#e8eaf6' },
   actIcon: { fontSize: 18 },
   actLbl: { fontSize: 9, color: '#888', fontWeight: '600', marginTop: 1 },
-
   empty: {
     flex: 1, justifyContent: 'center', alignItems: 'center',
     backgroundColor: '#f0f4f8', padding: 30,
@@ -237,4 +336,26 @@ const s = StyleSheet.create({
   emptyIcon: { fontSize: 60, marginBottom: 16 },
   emptyTxt: { fontSize: 18, fontWeight: '600', color: '#333', textAlign: 'center' },
   emptyHint: { fontSize: 13, color: '#888', textAlign: 'center', marginTop: 8 },
+
+  // ── Detail ──
+  detailHeader: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#fff', paddingHorizontal: 14, paddingVertical: 10,
+    borderBottomWidth: 1, borderBottomColor: '#e0e0e0', gap: 10,
+  },
+  backBtn: { paddingVertical: 4, paddingRight: 4 },
+  backTxt: { fontSize: 14, color: '#1565C0', fontWeight: '600' },
+  detailMeta: { flex: 1 },
+  detailDate: { fontSize: 11, color: '#888' },
+  detailName: { fontSize: 15, fontWeight: '700', color: '#1a1a1a' },
+  detailActions: { flexDirection: 'row', gap: 4 },
+  detailActBtn: { padding: 6 },
+  detailActIcon: { fontSize: 20 },
+  detailContent: { padding: 14, paddingBottom: 40 },
+  detailEmpty: { fontSize: 14, color: '#999', textAlign: 'center', paddingVertical: 40 },
+  doneEditBtn: {
+    backgroundColor: '#e8f5e9', borderRadius: 8,
+    paddingVertical: 10, alignItems: 'center', marginBottom: 8,
+  },
+  doneEditTxt: { color: '#2e7d32', fontWeight: '700', fontSize: 14 },
 });
