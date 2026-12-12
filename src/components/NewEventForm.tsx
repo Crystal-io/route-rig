@@ -5,6 +5,7 @@ import {
 import { TripRow } from '../types';
 import { DayStateSummary, ACTIVITY_META, getFieldVisibility } from '../utils/dayState';
 import { useLang } from '../i18n/LanguageContext';
+import { getActLabel } from '../i18n/translations';
 import TimePicker from './TimePicker';
 import LocationInput from './LocationInput';
 import OdometerInput from './OdometerInput';
@@ -33,11 +34,10 @@ function calcDagTotaal(a: string, v: string, pauseMin: string): string {
   return res >= 0 ? minToHHMM(res) : '';
 }
 
-function validateContainerNr(raw: string): string | null {
-  if (!raw) return null;
+function containerNrInvalid(raw: string): boolean {
+  if (!raw) return false;
   const s = raw.toUpperCase().replace(/[\s-]/g, '');
-  if (!/^[A-Z]{4}\d{7}$/.test(s)) return 'Format: 4 letters + 7 digits';
-  return null;
+  return !/^[A-Z]{4}\d{7}$/.test(s);
 }
 
 const ALL_ACTIVITIES = ['start', 'couple', 'decouple', 'pick up', 'drop off', 'stop'] as const;
@@ -76,7 +76,7 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
   }, [dayState.phase, dayState.activeContainerNr]);
 
   const fields = getFieldVisibility(draft.werkzaamheden);
-  const containerError = validateContainerNr(draft.containerNr);
+  const containerErr = containerNrInvalid(draft.containerNr);
   const timeValue = fields.timeType === 'vertrek' ? draft.vertrektijd : draft.aankomsttijd;
   const timeLabel = fields.timeType === 'vertrek' ? t.fieldVertrek : t.fieldAankomst;
 
@@ -132,16 +132,15 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
 
   function handleSave() {
     if (!draft.werkzaamheden) {
-      Alert.alert('Selecteer een activiteit');
+      Alert.alert(t.alertSelectActivity);
       return;
     }
-    // Required time field based on activity
     if (fields.timeType === 'aankomst' && !draft.aankomsttijd) {
-      Alert.alert('Vul aankomsttijd in');
+      Alert.alert(t.alertFillArrival);
       return;
     }
     if (fields.timeType === 'vertrek' && !draft.vertrektijd) {
-      Alert.alert('Vul vertrektijd in');
+      Alert.alert(t.alertFillDeparture);
       return;
     }
     onSave({ ...draft });
@@ -149,7 +148,16 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.sectionLabel}>Nieuw event</Text>
+      {/* Header: label (left) + time picker (right) */}
+      <View style={styles.headerRow}>
+        <Text style={styles.sectionLabel}>{t.newEvent}</Text>
+        <View style={styles.headerTime}>
+          <Text style={styles.fieldLabel}>
+            {timeLabel}<Text style={styles.required}> *</Text>
+          </Text>
+          <TimePicker value={timeValue} onChange={handleTimeChange} required={!timeValue} />
+        </View>
+      </View>
 
       {/* Activity selector — all 6 always visible */}
       <View style={styles.actGrid}>
@@ -174,93 +182,66 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
                 styles.actLabel,
                 { color: isSelected ? meta.activeText : meta.inactiveText },
               ]}>
-                {meta.label}
+                {getActLabel(act, t)}
               </Text>
             </TouchableOpacity>
           );
         })}
       </View>
 
-      {/* Location + Time */}
-      <View style={styles.row2}>
-        <View style={styles.flex1}>
-          <Text style={styles.fieldLabel}>{t.fieldPlaatsnaam}</Text>
-          <LocationInput value={draft.plaatsnaam} onChange={v => set('plaatsnaam', v)} />
-        </View>
-        <View style={styles.timeCol}>
-          {fields.timeType === 'both' ? (
-            <>
-              <Text style={styles.fieldLabel}>{t.fieldAankomst}</Text>
-              <TimePicker value={draft.aankomsttijd} onChange={v => set('aankomsttijd', v)} />
-              <Text style={[styles.fieldLabel, { marginTop: 6 }]}>{t.fieldVertrek}</Text>
-              <TimePicker value={draft.vertrektijd} onChange={v => set('vertrektijd', v)} />
-            </>
-          ) : (
-            <>
-              <Text style={styles.fieldLabel}>
-                {timeLabel}
-                <Text style={styles.required}> *</Text>
-              </Text>
-              <TimePicker
-                value={timeValue}
-                onChange={handleTimeChange}
-                required={!timeValue}
-              />
-            </>
-          )}
-        </View>
+      {/* Location — full width */}
+      <View style={styles.fieldWrap}>
+        <Text style={styles.fieldLabel}>{t.fieldPlaatsnaam}</Text>
+        <LocationInput value={draft.plaatsnaam} onChange={v => set('plaatsnaam', v)} />
       </View>
 
       {/* Odometer */}
       {fields.odometer && (
-        <View>
+        <View style={styles.fieldWrap}>
           <Text style={styles.fieldLabel}>{t.fieldKmStand}</Text>
           <OdometerInput value={draft.kmStand} onChange={v => set('kmStand', v)} previousValue={previousKm} />
         </View>
       )}
 
-      {/* Container + Rit Nr */}
-      {(fields.container || fields.tripNr) && (
-        <View style={styles.row2}>
-          {fields.container && (
-            <View style={styles.flex1}>
-              <Text style={styles.fieldLabel}>{t.fieldContainerNr}</Text>
-              <TextInput
-                value={draft.containerNr}
-                onChangeText={v => set('containerNr', v.toUpperCase())}
-                placeholder="MSNU8895448"
-                style={[styles.input, containerError ? styles.inputErr : null]}
-                autoCapitalize="characters"
-                autoCorrect={false}
-              />
-              {containerError ? <Text style={styles.errTxt}>{containerError}</Text> : null}
-            </View>
-          )}
-          {fields.tripNr && (
-            <View style={{ width: 110 }}>
-              <Text style={styles.fieldLabel}>{t.fieldRitNr}</Text>
-              <TextInput
-                value={draft.ritNr}
-                onChangeText={v => set('ritNr', v.replace(/\D/g, ''))}
-                placeholder="613652012"
-                keyboardType="numeric"
-                style={styles.input}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </View>
-          )}
+      {/* Rit Nr — full width (long numbers from logistics company) */}
+      {fields.tripNr && (
+        <View style={styles.fieldWrap}>
+          <Text style={styles.fieldLabel}>{t.fieldRitNr}</Text>
+          <TextInput
+            value={draft.ritNr}
+            onChangeText={v => set('ritNr', v)}
+            placeholder="613652012"
+            style={styles.input}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+        </View>
+      )}
+
+      {/* Container Nr — full width, below rit nr */}
+      {fields.container && (
+        <View style={styles.fieldWrap}>
+          <Text style={styles.fieldLabel}>{t.fieldContainerNr}</Text>
+          <TextInput
+            value={draft.containerNr}
+            onChangeText={v => set('containerNr', v.toUpperCase())}
+            placeholder="MSNU8895448"
+            style={[styles.input, containerErr && styles.inputErr]}
+            autoCapitalize="characters"
+            autoCorrect={false}
+          />
+          {containerErr && <Text style={styles.errTxt}>{t.containerFormat}</Text>}
         </View>
       )}
 
       {/* Break + Day Total — only for stop */}
       {fields.break_ && (
-        <View style={styles.row2}>
-          <View style={styles.flex1}>
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+          <View style={{ flex: 1 }}>
             <Text style={styles.fieldLabel}>{t.fieldPauze}</Text>
             <BreakPicker value={draft.genotenPauze} onChange={v => set('genotenPauze', v)} />
           </View>
-          <View style={styles.flex1}>
+          <View style={{ flex: 1 }}>
             <Text style={styles.fieldLabel}>{t.fieldDagTotaal}</Text>
             <View style={styles.readonlyBox}>
               <Text style={styles.readonlyTxt}>{draft.dagTotaal || '—'}</Text>
@@ -276,7 +257,7 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
         onPress={handleSave}
         activeOpacity={0.8}
       >
-        <Text style={styles.saveBtnTxt}>💾  Opslaan</Text>
+        <Text style={styles.saveBtnTxt}>{t.btnSave}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -287,12 +268,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0f4ff', borderRadius: 12, padding: 12,
     borderWidth: 1.5, borderColor: '#1565C0', marginBottom: 10,
   },
+  headerRow: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10,
+  },
   sectionLabel: {
     fontSize: 11, fontWeight: '700', color: '#1565C0',
-    textTransform: 'uppercase', marginBottom: 10, letterSpacing: 0.5,
+    textTransform: 'uppercase', letterSpacing: 0.5, paddingTop: 2,
   },
+  headerTime: { width: 110 },
 
-  actGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
+  actGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
   actChip: {
     flexBasis: '31%', flexGrow: 1,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
@@ -302,9 +287,7 @@ const styles = StyleSheet.create({
   actIcon: { fontSize: 14 },
   actLabel: { fontSize: 12, fontWeight: '600' },
 
-  row2: { flexDirection: 'row', gap: 8, marginBottom: 8 },
-  flex1: { flex: 1 },
-  timeCol: { width: 100 },
+  fieldWrap: { marginBottom: 8 },
 
   fieldLabel: { fontSize: 10, color: '#555', fontWeight: '600', textTransform: 'uppercase', marginBottom: 3 },
   required: { color: '#e53935', fontSize: 11 },

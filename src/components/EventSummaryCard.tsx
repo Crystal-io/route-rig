@@ -2,6 +2,8 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { TripRow } from '../types';
 import { ACTIVITY_META } from '../utils/dayState';
+import { useLang } from '../i18n/LanguageContext';
+import { getActLabel } from '../i18n/translations';
 
 interface Props {
   row: TripRow;
@@ -10,6 +12,7 @@ interface Props {
 }
 
 export default function EventSummaryCard({ row, onEdit, isLast }: Props) {
+  const { t } = useLang();
   const acts = row.werkzaamheden
     ? row.werkzaamheden.split(',').map(s => s.trim()).filter(Boolean)
     : [];
@@ -17,7 +20,7 @@ export default function EventSummaryCard({ row, onEdit, isLast }: Props) {
   const meta = ACTIVITY_META[primary];
 
   const time = row.aankomsttijd || row.vertrektijd;
-  const timeLabel = row.vertrektijd && !row.aankomsttijd ? 'Dep' : 'Arr';
+  const timeLabel = row.vertrektijd && !row.aankomsttijd ? t.timeDepShort : t.timeArrShort;
 
   return (
     <View style={[styles.card, isLast && styles.cardLast]}>
@@ -25,7 +28,7 @@ export default function EventSummaryCard({ row, onEdit, isLast }: Props) {
       {meta ? (
         <View style={[styles.badge, { backgroundColor: meta.activeBg }]}>
           <Text style={styles.badgeIcon}>{meta.icon}</Text>
-          <Text style={styles.badgeLabel}>{meta.label}</Text>
+          <Text style={styles.badgeLabel}>{getActLabel(primary, t)}</Text>
         </View>
       ) : (
         <View style={[styles.badge, styles.badgeEmpty]}>

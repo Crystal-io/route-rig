@@ -91,6 +91,20 @@ export const translations = {
       `Beste,\n\nIn de bijlage vindt u de dagstaat van ${naam} voor ${datum}.\n\nMet vriendelijke groet,\n${naam}`,
 
     pdfDialogTitle: 'Dagstaat PDF',
+
+    newEvent: 'Nieuw event',
+    alertSelectActivity: 'Selecteer een activiteit',
+    alertFillArrival: 'Vul aankomsttijd in',
+    alertFillDeparture: 'Vul vertrektijd in',
+    containerFormat: '4 letters + 7 cijfers',
+    timeArrShort: 'Ank',
+    timeDepShort: 'Vtr',
+    actStart: 'Start',
+    actStop: 'Stop',
+    actCouple: 'Koppelen',
+    actDecouple: 'Ontkoppelen',
+    actPickUp: 'Laden',
+    actDropOff: 'Lossen',
   },
 
   en: {
@@ -183,7 +197,33 @@ export const translations = {
       `Dear,\n\nPlease find attached the daily log for ${naam} on ${datum}.\n\nKind regards,\n${naam}`,
 
     pdfDialogTitle: 'Daily Log PDF',
+
+    newEvent: 'New event',
+    alertSelectActivity: 'Select an activity',
+    alertFillArrival: 'Fill in arrival time',
+    alertFillDeparture: 'Fill in departure time',
+    containerFormat: '4 letters + 7 digits',
+    timeArrShort: 'Arr',
+    timeDepShort: 'Dep',
+    actStart: 'Start',
+    actStop: 'Stop',
+    actCouple: 'Couple',
+    actDecouple: 'Decouple',
+    actPickUp: 'Pick up',
+    actDropOff: 'Drop off',
   },
 } as const;
 
 export type T = typeof translations[Lang];
+
+export function getActLabel(act: string, t: T): string {
+  switch (act) {
+    case 'start':    return t.actStart;
+    case 'stop':     return t.actStop;
+    case 'couple':   return t.actCouple;
+    case 'decouple': return t.actDecouple;
+    case 'pick up':  return t.actPickUp;
+    case 'drop off': return t.actDropOff;
+    default: return act;
+  }
+}

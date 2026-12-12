@@ -2,18 +2,17 @@ import React from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { TripRow } from '../types';
 import { useLang } from '../i18n/LanguageContext';
+import { getActLabel } from '../i18n/translations';
 import TimePicker from './TimePicker';
 import LocationInput from './LocationInput';
 import OdometerInput from './OdometerInput';
 import BreakPicker from './BreakPicker';
 import { getFieldVisibility, ACTIVITY_META } from '../utils/dayState';
 
-// Container number: 4 letters + 7 digits
-function validateContainerNr(raw: string): string | null {
-  if (!raw) return null;
+function containerNrInvalid(raw: string): boolean {
+  if (!raw) return false;
   const s = raw.toUpperCase().replace(/[\s-]/g, '');
-  if (!/^[A-Z]{4}\d{7}$/.test(s)) return 'Format: 4 letters + 7 digits (e.g. MSNU8895448)';
-  return null;
+  return !/^[A-Z]{4}\d{7}$/.test(s);
 }
 
 function timeToMin(t: string): number | null {
@@ -67,7 +66,7 @@ export default function TripRowCard({
 }: Props) {
   const { t } = useLang();
   const fields = getFieldVisibility(row.werkzaamheden);
-  const containerError = validateContainerNr(row.containerNr);
+  const containerErr = containerNrInvalid(row.containerNr);
 
   // Currently selected activity (first one for primary logic)
   const selectedActs = row.werkzaamheden
@@ -154,7 +153,7 @@ export default function TripRowCard({
                 { color: isSelected ? meta.activeText : meta.inactiveText },
                 isOther && styles.actLabelMuted,
               ]}>
-                {meta.label}
+                {getActLabel(act, t)}
               </Text>
             </TouchableOpacity>
           );
@@ -193,40 +192,33 @@ export default function TripRowCard({
         </Field>
       )}
 
-      {/* ── Container + Rit Nr ── */}
-      {(fields.container || fields.tripNr) && (
-        <View style={styles.row2}>
-          {fields.container && (
-            <View style={styles.flex1}>
-              <Field label={t.fieldContainerNr}>
-                <TextInput
-                  value={row.containerNr}
-                  onChangeText={v => set('containerNr', v.toUpperCase())}
-                  placeholder="MSNU8895448"
-                  style={[styles.input, containerError ? styles.inputErr : null]}
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                />
-                {containerError ? <Text style={styles.errTxt}>{containerError}</Text> : null}
-              </Field>
-            </View>
-          )}
-          {fields.tripNr && (
-            <View style={{ width: 110 }}>
-              <Field label={t.fieldRitNr}>
-                <TextInput
-                  value={row.ritNr}
-                  onChangeText={v => set('ritNr', v.replace(/\D/g, ''))}
-                  placeholder="613652012"
-                  keyboardType="numeric"
-                  style={styles.input}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-              </Field>
-            </View>
-          )}
-        </View>
+      {/* ── Rit Nr — full width (long numbers from logistics company) ── */}
+      {fields.tripNr && (
+        <Field label={t.fieldRitNr}>
+          <TextInput
+            value={row.ritNr}
+            onChangeText={v => set('ritNr', v)}
+            placeholder="613652012"
+            style={styles.input}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+        </Field>
+      )}
+
+      {/* ── Container Nr — full width, below rit nr ── */}
+      {fields.container && (
+        <Field label={t.fieldContainerNr}>
+          <TextInput
+            value={row.containerNr}
+            onChangeText={v => set('containerNr', v.toUpperCase())}
+            placeholder="MSNU8895448"
+            style={[styles.input, containerErr && styles.inputErr]}
+            autoCapitalize="characters"
+            autoCorrect={false}
+          />
+          {containerErr && <Text style={styles.errTxt}>{t.containerFormat}</Text>}
+        </Field>
       )}
 
       {/* ── Break + Day Total — only for stop ── */}
