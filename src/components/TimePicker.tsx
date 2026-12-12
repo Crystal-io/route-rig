@@ -5,7 +5,9 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 interface Props {
   value: string; // "HH:MM" or ""
   onChange: (v: string) => void;
-  required?: boolean; // show red border when empty
+  required?: boolean; // red border when empty
+  /** When set, label is rendered inside the button on the left (unified control) */
+  label?: string;
 }
 
 function now(): Date {
@@ -25,7 +27,7 @@ function fmt(d: Date): string {
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
 
-export default function TimePicker({ value, onChange, required }: Props) {
+export default function TimePicker({ value, onChange, required, label }: Props) {
   const [show, setShow] = useState(false);
 
   function handlePress() {
@@ -36,10 +38,30 @@ export default function TimePicker({ value, onChange, required }: Props) {
   return (
     <View>
       <TouchableOpacity
-        style={[styles.btn, required && !value && styles.btnRequired]}
+        style={[
+          styles.btn,
+          label && styles.btnWithLabel,
+          required && !value && styles.btnRequired,
+        ]}
         onPress={handlePress}
+        activeOpacity={0.75}
       >
-        <Text style={[styles.txt, !value && styles.placeholder]}>{value || 'HH:MM'}</Text>
+        {label ? (
+          <>
+            <View style={styles.labelSide}>
+              <Text style={styles.labelTxt}>{label}</Text>
+              {required && <Text style={styles.labelStar}>*</Text>}
+            </View>
+            <View style={styles.divider} />
+            <Text style={[styles.valueTxt, !value && styles.placeholder]}>
+              {value || 'HH:MM'}
+            </Text>
+          </>
+        ) : (
+          <Text style={[styles.valueTxt, !value && styles.placeholder]}>
+            {value || 'HH:MM'}
+          </Text>
+        )}
         <Text style={styles.icon}>🕐</Text>
       </TouchableOpacity>
       {show && (
@@ -60,13 +82,38 @@ export default function TimePicker({ value, onChange, required }: Props) {
 
 const styles = StyleSheet.create({
   btn: {
-    borderWidth: 1, borderColor: '#ccc', borderRadius: 6,
-    paddingHorizontal: 8, paddingVertical: 8, backgroundColor: '#fff',
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    minHeight: 36,
+    borderWidth: 1, borderColor: '#ccc', borderRadius: 8,
+    paddingHorizontal: 10, paddingVertical: 9, backgroundColor: '#fff',
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    minHeight: 40,
+  },
+  btnWithLabel: {
+    paddingHorizontal: 0, paddingVertical: 0,
+    overflow: 'hidden',
+    gap: 0,
   },
   btnRequired: { borderColor: '#e53935', borderWidth: 1.5 },
-  txt: { fontSize: 15, color: '#333', fontWeight: '500' },
-  placeholder: { color: '#aaa' },
-  icon: { fontSize: 15 },
+
+  // Label side (inside unified button)
+  labelSide: {
+    flexDirection: 'row', alignItems: 'center', gap: 2,
+    backgroundColor: '#e8f0fe',
+    paddingHorizontal: 10, paddingVertical: 10,
+    alignSelf: 'stretch', justifyContent: 'center',
+  },
+  labelTxt: {
+    fontSize: 10, fontWeight: '700', color: '#1565C0',
+    textTransform: 'uppercase', letterSpacing: 0.3,
+  },
+  labelStar: { fontSize: 11, color: '#e53935', fontWeight: '700' },
+  divider: { width: 1, height: 20, backgroundColor: '#dde3f0' },
+
+  // Value + icon
+  valueTxt: {
+    flex: 1, fontSize: 17, color: '#1a1a1a', fontWeight: '600',
+    textAlign: 'center',
+    paddingHorizontal: 6,
+  },
+  placeholder: { color: '#b0bec5', fontWeight: '400' },
+  icon: { fontSize: 16, paddingRight: 10 },
 });

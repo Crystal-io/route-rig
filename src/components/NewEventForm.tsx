@@ -148,15 +148,15 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
 
   return (
     <View style={styles.wrap}>
-      {/* Header: label (left) + time picker (right) */}
+      {/* Header: section title left + unified time button right */}
       <View style={styles.headerRow}>
         <Text style={styles.sectionLabel}>{t.newEvent}</Text>
-        <View style={styles.headerTime}>
-          <Text style={styles.fieldLabel}>
-            {timeLabel}<Text style={styles.required}> *</Text>
-          </Text>
-          <TimePicker value={timeValue} onChange={handleTimeChange} required={!timeValue} />
-        </View>
+        <TimePicker
+          value={timeValue}
+          onChange={handleTimeChange}
+          required={!timeValue}
+          label={timeLabel}
+        />
       </View>
 
       {/* Activity selector — all 6 always visible */}
@@ -269,13 +269,12 @@ const styles = StyleSheet.create({
     borderWidth: 1.5, borderColor: '#1565C0', marginBottom: 10,
   },
   headerRow: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10,
+    flexDirection: 'row', alignItems: 'center', marginBottom: 10, gap: 10,
   },
   sectionLabel: {
     fontSize: 11, fontWeight: '700', color: '#1565C0',
-    textTransform: 'uppercase', letterSpacing: 0.5, paddingTop: 2,
+    textTransform: 'uppercase', letterSpacing: 0.5, flex: 1,
   },
-  headerTime: { width: 110 },
 
   actGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
   actChip: {
