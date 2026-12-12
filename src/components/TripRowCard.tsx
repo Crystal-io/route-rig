@@ -108,8 +108,8 @@ export default function TripRowCard({ row, index, previousKm, onChange, onDelete
         )}
       </View>
 
-      {/* Location + Odometer */}
-      <View style={styles.row2}>
+      {/* Location + Odometer — equal width, align top */}
+      <View style={[styles.row2, { alignItems: 'flex-start' }]}>
         <View style={styles.flex1}>
           <Field label={t.fieldPlaatsnaam}>
             <LocationInput value={row.plaatsnaam} onChange={v => set('plaatsnaam', v)} />

@@ -23,6 +23,12 @@ const ICONS: Record<string, string> = {
   'drop off': '🏁',
 };
 
+// Per-option color overrides (border inactive / bg active / text active)
+const COLORS: Record<string, { border: string; activeBg: string; activeBorder: string; activeText: string; inactiveText: string; inactiveBg: string }> = {
+  start:    { inactiveBg: '#f1faf4', border: '#43a047', activeBg: '#2e7d32', activeBorder: '#1b5e20', activeText: '#fff', inactiveText: '#2e7d32' },
+  stop:     { inactiveBg: '#fff5f5', border: '#e53935', activeBg: '#c62828', activeBorder: '#b71c1c', activeText: '#fff', inactiveText: '#c62828' },
+};
+
 export default function WerkzaamhedenPicker({ value, onChange }: Props) {
   const selected = value ? value.split(',').map(s => s.trim()).filter(Boolean) : [];
 
@@ -40,18 +46,29 @@ export default function WerkzaamhedenPicker({ value, onChange }: Props) {
         <View key={a} style={styles.pairRow}>
           {[a, b].map(opt => {
             const active = selected.includes(opt);
+            const c = COLORS[opt];
             return (
               <TouchableOpacity
                 key={opt}
-                style={[styles.chip, active && styles.chipActive]}
+                style={[
+                  styles.chip,
+                  c ? { borderColor: c.border, backgroundColor: c.inactiveBg } : null,
+                  active && (c
+                    ? { backgroundColor: c.activeBg, borderColor: c.activeBorder }
+                    : styles.chipActive),
+                ]}
                 onPress={() => toggle(opt)}
                 activeOpacity={0.7}
               >
                 <Text style={styles.chipIcon}>{ICONS[opt]}</Text>
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                <Text style={[
+                  styles.chipText,
+                  c ? { color: c.inactiveText } : null,
+                  active && (c ? { color: c.activeText } : styles.chipTextActive),
+                ]}>
                   {opt.charAt(0).toUpperCase() + opt.slice(1)}
                 </Text>
-                {active && <Text style={styles.check}>✓</Text>}
+                {active && <Text style={[styles.check, c ? { color: c.activeText } : null]}>✓</Text>}
               </TouchableOpacity>
             );
           })}

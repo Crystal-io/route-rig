@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, TextInput, ScrollView, TouchableOpacity,
-  Switch, StyleSheet, Alert, ActivityIndicator,
+  StyleSheet, Alert, ActivityIndicator,
   KeyboardAvoidingView, Platform,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -93,15 +93,6 @@ interface Props {
   initialForm?: DagstaatForm;
   onSaved?: () => void;
   skipDraft?: boolean;
-}
-
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={s.infoRow}>
-      <Text style={s.infoLabel}>{label}</Text>
-      <Text style={s.infoValue}>{value || '—'}</Text>
-    </View>
-  );
 }
 
 function LabeledInput({ label, value, onChange, placeholder, numeric, multiline, capitalize }: {
@@ -265,34 +256,15 @@ export default function FormScreen({ initialForm, onSaved, skipDraft }: Props) {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={80}>
       <ScrollView style={s.scroll} contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
 
-        {/* ── Daily Log Info (read-only) ── */}
+        {/* ── Trips ── */}
         <View style={s.section}>
-          <View style={s.sectionHeader}>
-            <Text style={s.sectionTitle}>{t.sectionInfo}</Text>
-            <Text style={s.sectionHint}>auto-filled</Text>
+          <View style={s.tripsHeader}>
+            <Text style={s.sectionTitle}>{t.sectionTrips}</Text>
+            <TouchableOpacity style={s.dateBtn} onPress={() => setShowDatePicker(true)}>
+              <Text style={s.dateBtnTxt}>{form.datum || 'YYYY-MM-DD'}</Text>
+              <Text style={s.dateIcon}>📅</Text>
+            </TouchableOpacity>
           </View>
-
-          {/* Date – editable */}
-          <View style={s.row2}>
-            <View style={s.flex1}>
-              <View style={s.field}>
-                <Text style={s.fieldLabel}>{t.fieldDatum}</Text>
-                <TouchableOpacity style={s.dateBtn} onPress={() => setShowDatePicker(true)}>
-                  <Text style={s.dateBtnTxt}>{form.datum || 'YYYY-MM-DD'}</Text>
-                  <Text style={s.dateIcon}>📅</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-            <View style={s.flex1}>
-              <View style={s.field}>
-                <Text style={s.fieldLabel}>{t.fieldWeekNr}</Text>
-                <View style={s.readonlyField}>
-                  <Text style={s.readonlyTxt}>{form.weekNr || '—'}</Text>
-                </View>
-              </View>
-            </View>
-          </View>
-
           {showDatePicker && (
             <DateTimePicker
               value={datumDate}
@@ -304,27 +276,6 @@ export default function FormScreen({ initialForm, onSaved, skipDraft }: Props) {
               }}
             />
           )}
-
-          <InfoRow label={t.fieldNaam} value={form.naam} />
-          <InfoRow label={t.fieldKenteken} value={form.kenteken} />
-          <Text style={s.settingsHint}>✏️ Edit name & plate in Settings</Text>
-
-          {/* Maut + ON — still editable (daily values) */}
-          <View style={[s.row2, { marginTop: 8 }]}>
-            <View style={s.flex1}>
-              <LabeledInput label={t.fieldMaut} value={form.dagtotaalMaut} onChange={v => set('dagtotaalMaut', v)} numeric capitalize="none" />
-            </View>
-            <View style={[s.flex1, s.switchRow]}>
-              <Text style={s.fieldLabel}>{t.fieldOn}</Text>
-              <Switch value={form.onJaNee} onValueChange={v => set('onJaNee', v)} trackColor={{ true: '#1565C0' }} />
-              <Text style={s.switchLabel}>{form.onJaNee ? t.onJa : t.onNee}</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* ── Trips ── */}
-        <View style={s.section}>
-          <Text style={s.sectionTitle}>{t.sectionTrips}</Text>
           {form.rows.map((row, i) => (
             <TripRowCard
               key={row.id}
@@ -417,6 +368,7 @@ const s = StyleSheet.create({
     marginBottom: 14, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 5, elevation: 2,
   },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  tripsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   sectionTitle: { fontSize: 15, fontWeight: '700', color: '#1565C0' },
   sectionHint: { fontSize: 11, color: '#90a4ae', fontStyle: 'italic' },
   field: { marginBottom: 10 },
@@ -441,8 +393,8 @@ const s = StyleSheet.create({
   settingsHint: { fontSize: 11, color: '#90a4ae', marginTop: 4, marginBottom: 2, fontStyle: 'italic' },
   dateBtn: {
     borderWidth: 1, borderColor: '#ddd', borderRadius: 8,
-    paddingHorizontal: 10, paddingVertical: 8, backgroundColor: '#fafafa',
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 10, paddingVertical: 6, backgroundColor: '#fafafa',
+    flexDirection: 'row', alignItems: 'center', gap: 6,
   },
   dateBtnTxt: { fontSize: 15, color: '#333' },
   dateIcon: { fontSize: 16 },
