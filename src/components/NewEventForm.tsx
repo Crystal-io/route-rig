@@ -100,7 +100,9 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
   }
 
   function handleActivityToggle(act: string) {
-    const newWerk = draft.werkzaamheden === act ? '' : act;
+    // Activity is required — never deselect, only switch to another
+    if (draft.werkzaamheden === act) return;
+    const newWerk = act;
     const newFields = getFieldVisibility(newWerk);
     setDraft(d => {
       const updated = { ...d, werkzaamheden: newWerk };
