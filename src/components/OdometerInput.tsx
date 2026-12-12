@@ -29,14 +29,25 @@ export default function OdometerInput({ value, onChange, previousValue }: Props)
   const inputRef = useRef<TextInput>(null);
   const delta = calcDelta(value, previousValue);
 
-  // Pre-fill with previousValue when field mounts empty
+  // Track whether the user has manually edited this field.
+  // If not, keep it in sync with previousValue (e.g. previousValue arrives
+  // late because the form state loaded async or the driver filled row N-1
+  // after this component already mounted).
+  const userEdited = useRef(false);
+
   useEffect(() => {
-    if (!value && previousValue) {
+    if (!userEdited.current && previousValue && !value) {
       onChange(previousValue);
     }
-  }, []);
+  }, [previousValue]);
+
+  function handleChange(v: string) {
+    userEdited.current = true;
+    onChange(v.replace(/\D/g, ''));
+  }
 
   function handleClear() {
+    userEdited.current = false; // allow re-sync if driver clears and previousValue is set
     onChange('');
     setTimeout(() => inputRef.current?.focus(), 50);
   }
@@ -57,7 +68,7 @@ export default function OdometerInput({ value, onChange, previousValue }: Props)
         <TextInput
           ref={inputRef}
           value={value}
-          onChangeText={v => onChange(v.replace(/\D/g, ''))}
+          onChangeText={handleChange}
           keyboardType="numeric"
           placeholder={previousValue ?? '1072355'}
           placeholderTextColor="#aaa"
