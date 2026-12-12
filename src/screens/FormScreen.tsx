@@ -16,6 +16,7 @@ import { getProfile } from '../storage/profile';
 import { buildPdfHtml } from '../pdf/template';
 import { useLang } from '../i18n/LanguageContext';
 import TripRowCard from '../components/TripRowCard';
+import { computeDayState, findPreviousKm, ACTIVITY_META } from '../utils/dayState';
 
 function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -37,19 +38,19 @@ function parseDatum(datum: string): Date {
   return isNaN(d.getTime()) ? new Date() : d;
 }
 
-function emptyRow(): TripRow {
+function emptyRow(activity?: string, plaatsnaam?: string, containerNr?: string): TripRow {
   return {
     id: uid(),
-    plaatsnaam: '',
+    plaatsnaam: plaatsnaam ?? '',
     kmStand: '',
     aankomsttijd: '',
     vertrektijd: '',
     dagTotaal: '',
     genotenPauze: '',
     correctieCao: '',
-    containerNr: '',
+    containerNr: containerNr ?? '',
     ritNr: '',
-    werkzaamheden: '',
+    werkzaamheden: activity ?? '',
   };
 }
 
@@ -174,9 +175,23 @@ export default function FormScreen({ initialForm, onSaved, skipDraft }: Props) {
     } : f);
   }
 
-  function addRow() {
+  function addEvent(activity?: string) {
     if (!form) return;
-    set('rows', [...form.rows, emptyRow()]);
+    const dayState = computeDayState(form.rows);
+    const lastRow = form.rows[form.rows.length - 1];
+
+    // Pre-fill location: for departure events (couple/pick up) carry over last location
+    // since driver hasn't moved — they're still at the same stop
+    const presetLocation =
+      activity && ['couple', 'pick up'].includes(activity) && lastRow?.plaatsnaam
+        ? lastRow.plaatsnaam
+        : undefined;
+
+    // Pre-fill container: for drop off, use the container currently on the truck
+    const presetContainer =
+      activity === 'drop off' ? dayState.activeContainerNr : undefined;
+
+    set('rows', [...form.rows, emptyRow(activity, presetLocation, presetContainer)]);
   }
 
   function deleteRow(index: number) {
@@ -276,20 +291,64 @@ export default function FormScreen({ initialForm, onSaved, skipDraft }: Props) {
               }}
             />
           )}
-          {form.rows.map((row, i) => (
-            <TripRowCard
-              key={row.id}
-              row={row}
-              index={i}
-              previousKm={i > 0 ? form.rows[i - 1].kmStand : undefined}
-              onChange={r => updateRow(i, r)}
-              onDelete={() => deleteRow(i)}
-              canDelete={form.rows.length > 1}
-            />
-          ))}
-          <TouchableOpacity style={s.addBtn} onPress={addRow}>
-            <Text style={s.addBtnTxt}>{t.btnAddRow}</Text>
-          </TouchableOpacity>
+          {form.rows.map((row, i) => {
+            const dayState = computeDayState(form.rows.slice(0, i));
+            return (
+              <TripRowCard
+                key={row.id}
+                row={row}
+                index={i}
+                previousKm={findPreviousKm(form.rows, i)}
+                suggestedActivities={dayState.suggestions}
+                onChange={r => updateRow(i, r)}
+                onDelete={() => deleteRow(i)}
+                canDelete={form.rows.length > 1}
+              />
+            );
+          })}
+
+          {/* ── Smart Add: all 6 activities always available ──────────────────
+              Suggested = bright; others = muted. No option is locked out.    */}
+          {(() => {
+            const dayState = computeDayState(form.rows);
+            const ALL_ACTS = ['start', 'stop', 'couple', 'decouple', 'pick up', 'drop off'];
+            if (dayState.phase === 'done') return (
+              <View style={s.dayDoneBanner}>
+                <Text style={s.dayDoneTxt}>Day completed ✓</Text>
+                <TouchableOpacity onPress={() => addEvent()} style={s.customAddBtn}>
+                  <Text style={s.customAddTxt}>+ Extra row</Text>
+                </TouchableOpacity>
+              </View>
+            );
+            return (
+              <View style={s.smartAddWrap}>
+                <Text style={s.smartAddLabel}>Add event</Text>
+                <View style={s.smartAddGrid}>
+                  {ALL_ACTS.map(act => {
+                    const meta = ACTIVITY_META[act];
+                    const isSuggested = dayState.suggestions.includes(act);
+                    return (
+                      <TouchableOpacity
+                        key={act}
+                        style={[
+                          s.smartChip,
+                          { borderColor: meta.borderColor, backgroundColor: meta.inactiveBg },
+                          !isSuggested && s.smartChipMuted,
+                        ]}
+                        onPress={() => addEvent(act)}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={s.smartChipIcon}>{meta.icon}</Text>
+                        <Text style={[s.smartChipTxt, { color: meta.inactiveText }, !isSuggested && s.smartChipTxtMuted]}>
+                          {meta.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            );
+          })()}
         </View>
 
         {/* ── Mileage (auto) ── */}
@@ -409,11 +468,26 @@ const s = StyleSheet.create({
   },
   totaalLabel: { fontSize: 13, color: '#1565C0', fontWeight: '600' },
   totaalValue: { fontSize: 16, color: '#0d47a1', fontWeight: '700' },
-  addBtn: {
-    borderWidth: 2, borderStyle: 'dashed', borderColor: '#1565C0',
-    borderRadius: 10, padding: 12, alignItems: 'center',
+  // Smart add
+  smartAddWrap: { marginBottom: 4 },
+  smartAddLabel: { fontSize: 10, color: '#90a4ae', fontWeight: '600', textTransform: 'uppercase', marginBottom: 6 },
+  smartAddGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  smartChip: {
+    flexBasis: '31%', flexGrow: 1,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1.5, borderRadius: 8, paddingVertical: 9, gap: 4,
   },
-  addBtnTxt: { color: '#1565C0', fontSize: 15, fontWeight: '600' },
+  smartChipMuted: { opacity: 0.35 },
+  smartChipIcon: { fontSize: 14 },
+  smartChipTxt: { fontSize: 12, fontWeight: '600' },
+  smartChipTxtMuted: {},
+  dayDoneBanner: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    backgroundColor: '#e8f5e9', borderRadius: 10, padding: 12, marginBottom: 4,
+  },
+  dayDoneTxt: { color: '#2e7d32', fontWeight: '700', fontSize: 14 },
+  customAddBtn: { borderWidth: 1, borderColor: '#2e7d32', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
+  customAddTxt: { color: '#2e7d32', fontSize: 13, fontWeight: '600' },
   actions: { gap: 10 },
   btnSave: { backgroundColor: '#2e7d32', borderRadius: 10, padding: 14, alignItems: 'center' },
   btnPdf: { backgroundColor: '#1565C0', borderRadius: 10, padding: 14, alignItems: 'center' },
