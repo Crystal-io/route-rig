@@ -171,16 +171,28 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
               style={[
                 styles.actChip,
                 { borderColor: meta.borderColor, backgroundColor: meta.inactiveBg },
-                isSelected && { backgroundColor: meta.activeBg, borderColor: meta.activeBg },
+                isSuggested && !isSelected && styles.actChipSuggested,
+                isSelected && [
+                  styles.actChipSelected,
+                  {
+                    backgroundColor: meta.activeBg,
+                    borderColor: 'rgba(255,255,255,0.75)',
+                    shadowColor: meta.borderColor,
+                  },
+                ],
                 !isSuggested && !isSelected && styles.actChipMuted,
               ]}
               onPress={() => handleActivityToggle(act)}
               activeOpacity={0.7}
             >
-              <Text style={styles.actIcon}>{meta.icon}</Text>
+              {isSelected && <Text style={styles.actCheck}>✓</Text>}
+              <Text style={[styles.actIcon, isSelected && styles.actIconSelected]}>
+                {meta.icon}
+              </Text>
               <Text style={[
                 styles.actLabel,
                 { color: isSelected ? meta.activeText : meta.inactiveText },
+                isSelected && styles.actLabelSelected,
               ]}>
                 {getActLabel(act, t)}
               </Text>
@@ -279,9 +291,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     borderWidth: 1.5, borderRadius: 8, paddingVertical: 8, gap: 4,
   },
-  actChipMuted: { opacity: 0.4 },
+  // State 1 — not relevant right now
+  actChipMuted: { opacity: 0.35 },
+  // State 2 — suggested: slightly thicker border so it stands out from muted
+  actChipSuggested: { borderWidth: 2 },
+  // State 3 — selected: white ring border + elevation + ✓ indicator
+  actChipSelected: {
+    borderWidth: 2.5,
+    elevation: 6,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.4,
+    shadowRadius: 5,
+  },
+  actCheck: {
+    fontSize: 12, color: '#fff', fontWeight: '900', marginRight: -2,
+  },
   actIcon: { fontSize: 14 },
+  actIconSelected: { fontSize: 15 },
   actLabel: { fontSize: 12, fontWeight: '600' },
+  actLabelSelected: { fontWeight: '800', letterSpacing: 0.1 },
 
   fieldWrap: { marginBottom: 8 },
 
