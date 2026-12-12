@@ -68,12 +68,14 @@ function AppInner() {
   const [editForm, setEditForm] = useState<DagstaatForm | undefined>(undefined);
   const [formKey, setFormKey] = useState('initial');
   const [skipDraft, setSkipDraft] = useState(false);
+  const [fromHistory, setFromHistory] = useState(false);
   const [historyTrigger, setHistoryTrigger] = useState(0);
   const insets = useSafeAreaInsets();
 
   function openFromHistory(form: DagstaatForm) {
     setEditForm(form);
-    setSkipDraft(true); // don't restore draft when viewing history
+    setSkipDraft(true);
+    setFromHistory(true);
     setFormKey('history-' + form.id);
     setTab('new');
   }
@@ -87,10 +89,10 @@ function AppInner() {
         {
           text: t.alertDiscardOk,
           onPress: async () => {
-            // Clear draft immediately — before the new FormScreen mounts
             await clearDraft();
             setEditForm(undefined);
             setSkipDraft(true);
+            setFromHistory(false);
             setFormKey('new-' + Date.now());
             setTab('new');
           },
@@ -131,6 +133,7 @@ function AppInner() {
             key={formKey}
             initialForm={editForm}
             skipDraft={skipDraft}
+            fromHistory={fromHistory}
             onSaved={handleSaved}
           />
         )}

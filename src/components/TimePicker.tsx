@@ -5,14 +5,12 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 interface Props {
   value: string; // "HH:MM" or ""
   onChange: (v: string) => void;
-  required?: boolean; // red border when empty
-  /** When set, label is rendered inside the button on the left (unified control) */
+  required?: boolean;
+  /** If set, renders a full-width label-left / value-right row instead of a compact button */
   label?: string;
 }
 
-function now(): Date {
-  return new Date();
-}
+function now(): Date { return new Date(); }
 
 function parseTime(v: string): Date {
   const d = new Date();
@@ -35,35 +33,41 @@ export default function TimePicker({ value, onChange, required, label }: Props) 
     setShow(true);
   }
 
+  const isEmpty = !value;
+  const showRequired = required && isEmpty;
+
   return (
     <View>
-      <TouchableOpacity
-        style={[
-          styles.btn,
-          label && styles.btnWithLabel,
-          required && !value && styles.btnRequired,
-        ]}
-        onPress={handlePress}
-        activeOpacity={0.75}
-      >
-        {label ? (
-          <>
-            <View style={styles.labelSide}>
-              <Text style={styles.labelTxt}>{label}</Text>
-              {required && <Text style={styles.labelStar}>*</Text>}
-            </View>
-            <View style={styles.divider} />
-            <Text style={[styles.valueTxt, !value && styles.placeholder]}>
-              {value || 'HH:MM'}
-            </Text>
-          </>
-        ) : (
-          <Text style={[styles.valueTxt, !value && styles.placeholder]}>
+      {label ? (
+        /* ── Full-width tap row (label left, value right) ── */
+        <TouchableOpacity
+          style={[styles.row, showRequired && styles.rowRequired]}
+          onPress={handlePress}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.rowLabel}>
+            {label}
+            {required && <Text style={styles.rowStar}> *</Text>}
+          </Text>
+          <Text style={[styles.rowValue, isEmpty && styles.rowPlaceholder]}>
+            {value || '— : —'}
+          </Text>
+          <Text style={styles.rowCaret}>{isEmpty ? '🕐' : '✎'}</Text>
+        </TouchableOpacity>
+      ) : (
+        /* ── Compact button (original usage) ── */
+        <TouchableOpacity
+          style={[styles.btn, showRequired && styles.btnRequired]}
+          onPress={handlePress}
+          activeOpacity={0.75}
+        >
+          <Text style={[styles.btnValue, isEmpty && styles.btnPlaceholder]}>
             {value || 'HH:MM'}
           </Text>
-        )}
-        <Text style={styles.icon}>🕐</Text>
-      </TouchableOpacity>
+          <Text style={styles.btnIcon}>🕐</Text>
+        </TouchableOpacity>
+      )}
+
       {show && (
         <DateTimePicker
           value={parseTime(value)}
@@ -81,39 +85,36 @@ export default function TimePicker({ value, onChange, required, label }: Props) 
 }
 
 const styles = StyleSheet.create({
+  /* ── Full-width row ─────────────────────────── */
+  row: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 10, borderWidth: 1, borderColor: '#dde3f0',
+    paddingHorizontal: 14, paddingVertical: 12,
+    minHeight: 50, marginBottom: 10,
+  },
+  rowRequired: {
+    borderColor: '#e53935', borderLeftWidth: 3,
+  },
+  rowLabel: {
+    flex: 1, fontSize: 14, color: '#444', fontWeight: '500',
+  },
+  rowStar: { color: '#e53935', fontWeight: '700', fontSize: 14 },
+  rowValue: {
+    fontSize: 22, fontWeight: '700', color: '#1565C0', letterSpacing: 0.5,
+    marginRight: 10,
+  },
+  rowPlaceholder: { color: '#c5cfe0', fontSize: 20, fontWeight: '400' },
+  rowCaret: { fontSize: 15, color: '#90a4ae' },
+
+  /* ── Compact button ─────────────────────────── */
   btn: {
     borderWidth: 1, borderColor: '#ccc', borderRadius: 8,
     paddingHorizontal: 10, paddingVertical: 9, backgroundColor: '#fff',
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    minHeight: 40,
-  },
-  btnWithLabel: {
-    paddingHorizontal: 0, paddingVertical: 0,
-    overflow: 'hidden',
-    gap: 0,
+    flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40,
   },
   btnRequired: { borderColor: '#e53935', borderWidth: 1.5 },
-
-  // Label side (inside unified button)
-  labelSide: {
-    flexDirection: 'row', alignItems: 'center', gap: 2,
-    backgroundColor: '#e8f0fe',
-    paddingHorizontal: 10, paddingVertical: 10,
-    alignSelf: 'stretch', justifyContent: 'center',
-  },
-  labelTxt: {
-    fontSize: 10, fontWeight: '700', color: '#1565C0',
-    textTransform: 'uppercase', letterSpacing: 0.3,
-  },
-  labelStar: { fontSize: 11, color: '#e53935', fontWeight: '700' },
-  divider: { width: 1, height: 20, backgroundColor: '#dde3f0' },
-
-  // Value + icon
-  valueTxt: {
-    flex: 1, fontSize: 17, color: '#1a1a1a', fontWeight: '600',
-    textAlign: 'center',
-    paddingHorizontal: 6,
-  },
-  placeholder: { color: '#b0bec5', fontWeight: '400' },
-  icon: { fontSize: 16, paddingRight: 10 },
+  btnValue: { flex: 1, fontSize: 16, color: '#1a1a1a', fontWeight: '600', textAlign: 'center' },
+  btnPlaceholder: { color: '#b0bec5', fontWeight: '400' },
+  btnIcon: { fontSize: 16 },
 });

@@ -148,16 +148,16 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
 
   return (
     <View style={styles.wrap}>
-      {/* Header: section title left + unified time button right */}
-      <View style={styles.headerRow}>
-        <Text style={styles.sectionLabel}>{t.newEvent}</Text>
-        <TimePicker
-          value={timeValue}
-          onChange={handleTimeChange}
-          required={!timeValue}
-          label={timeLabel}
-        />
-      </View>
+      {/* Header */}
+      <Text style={styles.sectionLabel}>{t.newEvent}</Text>
+
+      {/* Time — full-width tap row, label left / value right */}
+      <TimePicker
+        value={timeValue}
+        onChange={handleTimeChange}
+        required={!timeValue}
+        label={timeLabel}
+      />
 
       {/* Activity selector — all 6 always visible */}
       <View style={styles.actGrid}>
@@ -268,12 +268,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0f4ff', borderRadius: 12, padding: 12,
     borderWidth: 1.5, borderColor: '#1565C0', marginBottom: 10,
   },
-  headerRow: {
-    flexDirection: 'row', alignItems: 'center', marginBottom: 10, gap: 10,
-  },
   sectionLabel: {
     fontSize: 11, fontWeight: '700', color: '#1565C0',
-    textTransform: 'uppercase', letterSpacing: 0.5, flex: 1,
+    textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10,
   },
 
   actGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },

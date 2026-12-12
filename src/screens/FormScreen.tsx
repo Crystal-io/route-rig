@@ -87,6 +87,7 @@ interface Props {
   initialForm?: DagstaatForm;
   onSaved?: () => void;
   skipDraft?: boolean;
+  fromHistory?: boolean;
 }
 
 function LabeledInput({ label, value, onChange, placeholder, numeric, multiline, capitalize }: {
@@ -112,7 +113,7 @@ function LabeledInput({ label, value, onChange, placeholder, numeric, multiline,
   );
 }
 
-export default function FormScreen({ initialForm, onSaved, skipDraft }: Props) {
+export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistory }: Props) {
   const { t } = useLang();
   const [form, setForm] = useState<DagstaatForm | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -241,10 +242,54 @@ export default function FormScreen({ initialForm, onSaved, skipDraft }: Props) {
               }}
             />
           )}
-          {/* ── Focused log view ───────────────────────────────────────────── */}
+          {/* ── Trips view ─────────────────────────────────────────────────── */}
           {(() => {
             const dayState = computeDayState(form.rows);
-            const savedRows = form.rows.filter(r => r.werkzaamheden); // only committed rows
+            const savedRows = form.rows.filter(r => r.werkzaamheden);
+
+            /* ── HISTORY MODE: all events ascending, each tappable to edit ── */
+            if (fromHistory) {
+              const sorted = [...savedRows].sort((a, b) => {
+                const ta = a.aankomsttijd || a.vertrektijd || '';
+                const tb = b.aankomsttijd || b.vertrektijd || '';
+                return ta.localeCompare(tb);
+              });
+              return (
+                <>
+                  {sorted.length === 0 && (
+                    <Text style={s.historyEmpty}>Geen acties opgeslagen.</Text>
+                  )}
+                  {sorted.map((row, sortIdx) => {
+                    const idx = form.rows.indexOf(row);
+                    return editingRowId === row.id ? (
+                      <View key={row.id}>
+                        <TripRowCard
+                          row={row}
+                          index={idx}
+                          previousKm={findPreviousKm(form.rows, idx)}
+                          suggestedActivities={[]}
+                          onChange={r => updateRow(idx, r)}
+                          onDelete={() => { deleteRow(idx); setEditingRowId(null); }}
+                          canDelete={savedRows.length > 1}
+                        />
+                        <TouchableOpacity style={s.doneEditBtn} onPress={() => setEditingRowId(null)}>
+                          <Text style={s.doneEditTxt}>✓ Klaar met bewerken</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      <EventSummaryCard
+                        key={row.id}
+                        row={row}
+                        isLast={sortIdx === sorted.length - 1}
+                        onEdit={() => setEditingRowId(row.id)}
+                      />
+                    );
+                  })}
+                </>
+              );
+            }
+
+            /* ── NORMAL MODE: focused log (last action + new form + history) ── */
             const lastRow = savedRows[savedRows.length - 1];
             const historyRows = savedRows.slice(0, -1);
 
@@ -456,6 +501,7 @@ const s = StyleSheet.create({
     borderTopWidth: 1, borderTopColor: '#e0e0e0', marginTop: 4,
   },
   historyToggleTxt: { fontSize: 13, color: '#1565C0', fontWeight: '600' },
+  historyEmpty: { fontSize: 14, color: '#999', textAlign: 'center', paddingVertical: 20 },
   dayDoneBanner: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     backgroundColor: '#e8f5e9', borderRadius: 10, padding: 12, marginBottom: 4,
