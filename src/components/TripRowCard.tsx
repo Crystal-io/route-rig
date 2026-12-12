@@ -8,33 +8,11 @@ import OdometerInput from './OdometerInput';
 import BreakPicker from './BreakPicker';
 import WerkzaamhedenPicker from './WerkzaamhedenPicker';
 
-// ─── ISO 6346 container number validation ────────────────────────────────────
-// Format: OOOO NNNNNN C  (owner 3 letters + category 1 letter + 6 digits + 1 check)
-// Categories: U (freight), J (equipment), Z (trailer/chassis)
-const LETTER_VAL: Record<string, number> = {
-  A: 10, B: 12, C: 13, D: 14, E: 15, F: 16, G: 17, H: 18, I: 19,
-  J: 20, K: 21, L: 23, M: 24, N: 25, O: 26, P: 27, Q: 28, R: 29,
-  S: 30, T: 31, U: 32, V: 34, W: 35, X: 36, Y: 37, Z: 38,
-};
-
-function iso6346CheckDigit(s11: string): number {
-  let sum = 0;
-  for (let i = 0; i < 10; i++) {
-    const c = s11[i];
-    const val = c >= '0' && c <= '9' ? parseInt(c, 10) : (LETTER_VAL[c] ?? 0);
-    sum += val * Math.pow(2, i);
-  }
-  const rem = sum % 11;
-  return rem === 10 ? 0 : rem;
-}
-
+// Container number: 4 letters + 7 digits (e.g. MSNU8895448)
 function validateContainerNr(raw: string): string | null {
   if (!raw) return null;
   const s = raw.toUpperCase().replace(/[\s-]/g, '');
-  if (s.length !== 11) return 'Must be 11 chars (e.g. MSNU8895448)';
-  if (!/^[A-Z]{3}[UJZ]\d{6}\d$/.test(s)) return 'Format: 3 letters + U/J/Z + 6 digits + check digit';
-  const expected = iso6346CheckDigit(s);
-  if (parseInt(s[10], 10) !== expected) return `Check digit should be ${expected}`;
+  if (!/^[A-Z]{4}\d{7}$/.test(s)) return 'Format: 4 letters + 7 digits (e.g. MSNU8895448)';
   return null;
 }
 
