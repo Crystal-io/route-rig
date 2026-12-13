@@ -23,6 +23,19 @@ npx expo install --fix      # fix incompatible package versions
 
 Run lint and typecheck before declaring any task done.
 
+## Localization — mandatory check before every task
+
+Every user-visible string **must** go through `useLang()` and `t.*` from `src/i18n/translations.ts`. Before shipping any feature:
+
+1. **Add keys to both `nl` and `en`** in `translations.ts` before writing JSX.
+2. Never hardcode Dutch or English text directly — use `t.yourKey`.
+3. Activity labels: always use `getActLabel(act, t)` from `translations.ts`.
+4. Arrays (DOW, months): add as `readonly string[]` keys in translations.
+5. After every change, grep for naked strings in JSX: `>[A-Z]` or `>'[A-Z]` patterns.
+
+Industry terminology (NL): laden/lossen, koppelen/ontkoppelen, dagstaat, pauze naleving, rit, kenteken.
+Industry terminology (EN): pick up/drop off, coupling/decoupling, work log, break compliance, trip, license plate.
+
 ## Navigation & Routing
 
 - Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.

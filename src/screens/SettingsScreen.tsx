@@ -71,7 +71,7 @@ export default function SettingsScreen() {
         </View>
 
         <TouchableOpacity style={[s.btn, saved && s.btnSaved]} onPress={handleSave}>
-          <Text style={s.btnTxt}>{saved ? '✓ Opgeslagen' : t.btnSaveSettings}</Text>
+          <Text style={s.btnTxt}>{saved ? t.settingsSavedBtn : t.btnSaveSettings}</Text>
         </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>

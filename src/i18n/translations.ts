@@ -139,6 +139,7 @@ export const translations = {
 
     // Statistics — misc strings
     statsToday: 'vandaag',
+    statsNavToday: 'Vandaag',
     statsEuMaxLabel: '9u EU-max',
     statsHoursNote: 'Rode balk = boven EU daglimiet 9 uur',
     statsPauzeNote: 'Groen = ≥ 45 min pauze · Oranje = pauze te kort',
@@ -147,6 +148,24 @@ export const translations = {
     statsNoHoursData: 'Geen uren-data voor deze periode',
     statsNoDataTitle: 'Nog geen data beschikbaar',
     statsNoDataHint: 'Maak dagstaten aan om statistieken te zien.',
+
+    // Month abbreviations (index = month: 0=jan … 11=dec)
+    monthNamesShort: ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'] as unknown as readonly string[],
+
+    // Update banner
+    updateReady: '✅ Update klaar — herstart om toe te passen',
+    updateRestart: 'Herstart',
+    updateAvailable: '🔄 Nieuwe update beschikbaar',
+    updateDownload: 'Downloaden',
+
+    // Settings saved button
+    settingsSavedBtn: '✓ Opgeslagen',
+
+    // Form screen
+    formDoneEditing: '✓ Klaar met bewerken',
+    formLastAction: 'Laatste actie',
+    formDayDone: 'Dag voltooid ✓',
+    formAddExtra: '+ Extra rij',
   },
 
   en: {
@@ -287,6 +306,7 @@ export const translations = {
 
     // Statistics — misc strings
     statsToday: 'today',
+    statsNavToday: 'Today',
     statsEuMaxLabel: '9h EU-max',
     statsHoursNote: 'Red bar = exceeds EU daily limit of 9h',
     statsPauzeNote: 'Green = ≥ 45 min break · Orange = break too short',
@@ -295,6 +315,24 @@ export const translations = {
     statsNoHoursData: 'No hours data for this period',
     statsNoDataTitle: 'No data available yet',
     statsNoDataHint: 'Create work logs to see statistics.',
+
+    // Month abbreviations (index = month: 0=Jan … 11=Dec)
+    monthNamesShort: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'] as unknown as readonly string[],
+
+    // Update banner
+    updateReady: '✅ Update ready — restart to apply',
+    updateRestart: 'Restart',
+    updateAvailable: '🔄 New update available',
+    updateDownload: 'Download',
+
+    // Settings saved button
+    settingsSavedBtn: '✓ Saved',
+
+    // Form screen
+    formDoneEditing: '✓ Done editing',
+    formLastAction: 'Last action',
+    formDayDone: 'Day done ✓',
+    formAddExtra: '+ Extra row',
   },
 } as const;
 

@@ -25,6 +25,7 @@ function LangToggle() {
 
 function UpdateBanner() {
   const { isUpdateAvailable, isUpdatePending } = Updates.useUpdates();
+  const { t } = useLang();
   const [dismissed, setDismissed] = useState(false);
 
   if (dismissed || (!isUpdateAvailable && !isUpdatePending)) return null;
@@ -32,9 +33,9 @@ function UpdateBanner() {
   if (isUpdatePending) {
     return (
       <View style={ub.banner}>
-        <Text style={ub.txt}>✅ Update ready — restart to apply</Text>
+        <Text style={ub.txt}>{t.updateReady}</Text>
         <TouchableOpacity onPress={() => Updates.reloadAsync()} style={ub.btn}>
-          <Text style={ub.btnTxt}>Restart</Text>
+          <Text style={ub.btnTxt}>{t.updateRestart}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -42,19 +43,18 @@ function UpdateBanner() {
 
   return (
     <View style={ub.banner}>
-      <Text style={ub.txt}>🔄 New update available</Text>
+      <Text style={ub.txt}>{t.updateAvailable}</Text>
       <TouchableOpacity
         onPress={async () => {
           try {
             await Updates.fetchUpdateAsync();
-            // isUpdatePending will flip to true — banner re-renders
           } catch {
             setDismissed(true);
           }
         }}
         style={ub.btn}
       >
-        <Text style={ub.btnTxt}>Download</Text>
+        <Text style={ub.btnTxt}>{t.updateDownload}</Text>
       </TouchableOpacity>
       <TouchableOpacity onPress={() => setDismissed(true)} style={ub.close}>
         <Text style={ub.closeTxt}>✕</Text>

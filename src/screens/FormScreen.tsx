@@ -257,7 +257,7 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
               return (
                 <>
                   {sorted.length === 0 && (
-                    <Text style={s.historyEmpty}>Geen acties opgeslagen.</Text>
+                    <Text style={s.historyEmpty}>{t.historyDetailNoEvents}</Text>
                   )}
                   {sorted.map((row, sortIdx) => {
                     const idx = form.rows.indexOf(row);
@@ -273,7 +273,7 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
                           canDelete={savedRows.length > 1}
                         />
                         <TouchableOpacity style={s.doneEditBtn} onPress={() => setEditingRowId(null)}>
-                          <Text style={s.doneEditTxt}>✓ Klaar met bewerken</Text>
+                          <Text style={s.doneEditTxt}>{t.formDoneEditing}</Text>
                         </TouchableOpacity>
                       </View>
                     ) : (
@@ -312,12 +312,12 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
                         style={s.doneEditBtn}
                         onPress={() => setEditingRowId(null)}
                       >
-                        <Text style={s.doneEditTxt}>✓ Klaar met bewerken</Text>
+                        <Text style={s.doneEditTxt}>{t.formDoneEditing}</Text>
                       </TouchableOpacity>
                     </View>
                   ) : (
                     <View style={s.lastActionWrap}>
-                      <Text style={s.lastActionLabel}>Laatste actie</Text>
+                      <Text style={s.lastActionLabel}>{t.formLastAction}</Text>
                       <EventSummaryCard
                         row={lastRow}
                         isLast
@@ -336,9 +336,9 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
                   />
                 ) : (
                   <View style={s.dayDoneBanner}>
-                    <Text style={s.dayDoneTxt}>Dag voltooid ✓</Text>
+                    <Text style={s.dayDoneTxt}>{t.formDayDone}</Text>
                     <TouchableOpacity onPress={() => addEvent()} style={s.customAddBtn}>
-                      <Text style={s.customAddTxt}>+ Extra rij</Text>
+                      <Text style={s.customAddTxt}>{t.formAddExtra}</Text>
                     </TouchableOpacity>
                   </View>
                 )}

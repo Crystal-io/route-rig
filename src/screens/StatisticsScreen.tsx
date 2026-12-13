@@ -1,5 +1,8 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Dimensions } from 'react-native';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import {
+  View, Text, ScrollView, TouchableOpacity, StyleSheet, Dimensions, Platform,
+} from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { DagstaatForm } from '../types';
 import { getAllDagstaten } from '../storage/db';
 import { useLang } from '../i18n/LanguageContext';
@@ -9,18 +12,97 @@ const { width: SW } = Dimensions.get('window');
 
 type Period = 'dag' | 'week' | 'maand' | '3m';
 
-// ── Pure data helpers (no locale dependency) ──────────────────────────────────
-function parseHHMM(s: string): number {
-  if (!s) return 0;
-  const parts = s.split(':');
-  const h = parseInt(parts[0], 10);
-  const m = parseInt(parts[1] || '0', 10);
-  return isNaN(h) ? 0 : h + m / 60;
+// ── Pure date + data utilities ─────────────────────────────────────────────────
+function todayStr(): string { return new Date().toISOString().slice(0, 10); }
+
+function addDays(dateStr: string, n: number): string {
+  const d = new Date(dateStr);
+  d.setDate(d.getDate() + n);
+  return d.toISOString().slice(0, 10);
 }
 
-function fmt(n: number, dec = 0): string {
-  return n.toFixed(dec).replace('.', ',');
+function isoToDateStr(iso: string): string { return iso.slice(0, 10); }
+
+function isoWeekNum(d: Date): number {
+  const jan4 = new Date(d.getFullYear(), 0, 4);
+  const startW1 = new Date(jan4);
+  startW1.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7));
+  return Math.floor((d.getTime() - startW1.getTime()) / (7 * 86400000)) + 1;
 }
+
+function getWeekRange(anchor: string): { start: string; end: string; weekNr: number } {
+  const d = new Date(anchor);
+  const dow = d.getDay();
+  const mon = new Date(d); mon.setDate(d.getDate() + (dow === 0 ? -6 : 1 - dow));
+  const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+  return {
+    start: mon.toISOString().slice(0, 10),
+    end: sun.toISOString().slice(0, 10),
+    weekNr: isoWeekNum(mon),
+  };
+}
+
+function getMonthRange(anchor: string): { start: string; end: string } {
+  const d = new Date(anchor);
+  return {
+    start: new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10),
+    end:   new Date(d.getFullYear(), d.getMonth() + 1, 0).toISOString().slice(0, 10),
+  };
+}
+
+function get3MonthRange(anchor: string): { start: string; end: string } {
+  const d = new Date(anchor);
+  return {
+    start: new Date(d.getFullYear(), d.getMonth() - 2, 1).toISOString().slice(0, 10),
+    end: getMonthRange(anchor).end,
+  };
+}
+
+function getWeeksInMonth(anchor: string): { start: string; end: string; weekNr: number }[] {
+  const { start: mStart, end: mEnd } = getMonthRange(anchor);
+  const result: { start: string; end: string; weekNr: number }[] = [];
+  const first = new Date(mStart);
+  const dow = first.getDay();
+  first.setDate(first.getDate() + (dow === 0 ? -6 : 1 - dow));
+  let cur = first;
+  while (true) {
+    const ws = cur.toISOString().slice(0, 10);
+    const we = new Date(cur); we.setDate(cur.getDate() + 6);
+    const weStr = we.toISOString().slice(0, 10);
+    if (ws > mEnd) break;
+    result.push({
+      start: ws < mStart ? mStart : ws,
+      end:   weStr > mEnd ? mEnd : weStr,
+      weekNr: isoWeekNum(cur),
+    });
+    cur = new Date(we); cur.setDate(we.getDate() + 1);
+  }
+  return result;
+}
+
+function navigateAnchor(period: Period, anchor: string, dir: -1 | 1): string {
+  if (period === 'dag')   return addDays(anchor, dir);
+  if (period === 'week')  return addDays(anchor, dir * 7);
+  const d = new Date(anchor);
+  const months = period === 'maand' ? 1 : 3;
+  return new Date(d.getFullYear(), d.getMonth() + dir * months, 1).toISOString().slice(0, 10);
+}
+
+function isAtCurrentPeriod(period: Period, anchor: string): boolean {
+  const today = todayStr();
+  if (period === 'dag')   return anchor >= today;
+  if (period === 'week')  return getWeekRange(anchor).end >= today;
+  return getMonthRange(anchor).end >= today;
+}
+
+// ── Computation helpers ────────────────────────────────────────────────────────
+function parseHHMM(s: string): number {
+  if (!s) return 0;
+  const [h, m] = s.split(':').map(Number);
+  return isNaN(h) ? 0 : h + (m || 0) / 60;
+}
+
+function fmt(n: number, dec = 0): string { return n.toFixed(dec).replace('.', ','); }
 
 function computeKm(f: DagstaatForm): number {
   const b = parseFloat(f.beginstandKm || '0');
@@ -42,81 +124,30 @@ function computeDiesel(f: DagstaatForm): number {
   return parseFloat(f.aantalLitersDiesel || '0') || 0;
 }
 
-function isoToDateStr(iso: string): string { return iso.slice(0, 10); }
-
-function todayStr(): string { return new Date().toISOString().slice(0, 10); }
-
-function addDays(dateStr: string, n: number): string {
-  const d = new Date(dateStr);
-  d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
-function isoWeek(d: Date): number {
-  const jan4 = new Date(d.getFullYear(), 0, 4);
-  const startOfWeek1 = new Date(jan4);
-  startOfWeek1.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7));
-  const diff = d.getTime() - startOfWeek1.getTime();
-  return Math.floor(diff / (7 * 86400000)) + 1;
-}
-
 function countActivities(forms: DagstaatForm[]): Record<string, number> {
   const c: Record<string, number> = {};
   for (const f of forms) {
     for (const r of f.rows) {
-      if (r.werkzaamheden) {
-        for (const act of r.werkzaamheden.split(',').map(a => a.trim()).filter(Boolean)) {
-          c[act] = (c[act] || 0) + 1;
-        }
+      for (const act of (r.werkzaamheden || '').split(',').map(a => a.trim()).filter(Boolean)) {
+        c[act] = (c[act] || 0) + 1;
       }
     }
   }
   return c;
 }
 
-interface DaySlot { date: string; km: number; hours: number; pauze: number; diesel: number; trips: number; }
-interface WeekSlot { label: string; km: number; hours: number; diesel: number; trips: number; }
-
-function getLast7DaysRaw(forms: DagstaatForm[]): DaySlot[] {
-  const today = todayStr();
-  return Array.from({ length: 7 }, (_, i) => {
-    const date = addDays(today, i - 6);
-    const df = forms.filter(f => isoToDateStr(f.datum) === date);
-    return {
-      date,
-      km: df.reduce((s, f) => s + computeKm(f), 0),
-      hours: Math.round(df.reduce((s, f) => s + computeHours(f), 0) * 10) / 10,
-      pauze: df.reduce((s, f) => s + computePauzeMin(f), 0),
-      diesel: Math.round(df.reduce((s, f) => s + computeDiesel(f), 0) * 10) / 10,
-      trips: df.length,
-    };
-  });
+function sumForms(fs: DagstaatForm[]) {
+  const totalKm     = fs.reduce((s, f) => s + computeKm(f), 0);
+  const totalHours  = fs.reduce((s, f) => s + computeHours(f), 0);
+  const avgHours    = fs.length ? Math.round(totalHours / fs.length * 10) / 10 : 0;
+  const totalDiesel = Math.round(fs.reduce((s, f) => s + computeDiesel(f), 0));
+  return { totalKm, avgHours, totalDiesel, trips: fs.length };
 }
 
-function getLastNWeeks(forms: DagstaatForm[], n: number): WeekSlot[] {
-  const today = new Date();
-  return Array.from({ length: n }, (_, i) => {
-    const weekEndD = new Date(today);
-    weekEndD.setDate(today.getDate() - (n - 1 - i) * 7);
-    const weekStartD = new Date(weekEndD);
-    weekStartD.setDate(weekEndD.getDate() - 6);
-    const start = weekStartD.toISOString().slice(0, 10);
-    const end = weekEndD.toISOString().slice(0, 10);
-    const wf = forms.filter(f => { const d = isoToDateStr(f.datum); return d >= start && d <= end; });
-    return {
-      label: `W${isoWeek(weekEndD)}`,
-      km: wf.reduce((s, f) => s + computeKm(f), 0),
-      hours: Math.round(wf.reduce((s, f) => s + computeHours(f), 0) * 10) / 10,
-      diesel: Math.round(wf.reduce((s, f) => s + computeDiesel(f), 0) * 10) / 10,
-      trips: wf.length,
-    };
-  });
-}
+// ── Chart components ───────────────────────────────────────────────────────────
+interface BarData { label: string; value: number; }
 
-// ── Chart components ──────────────────────────────────────────────────────────
-interface BarData { label: string; value: number; color?: string; }
-
-function BarChart({ data, chartH = 110, unit = '', refLine, barColor = '#1565C0' }: {
+function BarChart({ data, chartH = 110, unit = '', barColor = '#1565C0', refLine }: {
   data: BarData[];
   chartH?: number;
   unit?: string;
@@ -144,7 +175,7 @@ function BarChart({ data, chartH = 110, unit = '', refLine, barColor = '#1565C0'
         {data.map((d, i) => {
           const bh = d.value > 0 ? Math.max((d.value / max) * chartH, 3) : 0;
           const overRef = refLine && d.value > refLine.value;
-          const bc = d.color ?? (overRef ? '#e53935' : barColor);
+          const bc = overRef ? '#e53935' : barColor;
           return (
             <View key={i} style={bs.col}>
               {d.value > 0 && <Text style={bs.val}>{fmt(d.value)}{unit}</Text>}
@@ -167,7 +198,7 @@ const bs = StyleSheet.create({
   valEmpty: { fontSize: 9, color: '#ccc', marginBottom: 2 },
   lbl: { fontSize: 9, color: '#888', textAlign: 'center', marginTop: 1 },
   refRow: { position: 'absolute', left: 0, right: 0, zIndex: 2, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  refLbl: { fontSize: 9, color: '#e53935', fontWeight: '700', backgroundColor: 'transparent' },
+  refLbl: { fontSize: 9, color: '#e53935', fontWeight: '700' },
 });
 
 interface ActivitySegment { label: string; count: number; color: string; icon: string; }
@@ -209,13 +240,12 @@ function PauzeRow({ days }: { days: { label: string; pauze: number; hasData: boo
   return (
     <View style={ps.row}>
       {days.map((d, i) => {
-        const ok = d.hasData && d.pauze >= 45;
+        const ok   = d.hasData && d.pauze >= 45;
         const warn = d.hasData && d.pauze > 0 && d.pauze < 45;
-        const noData = !d.hasData;
         return (
           <View key={i} style={ps.col}>
-            <View style={[ps.dot, noData ? ps.dotNone : ok ? ps.dotOk : warn ? ps.dotWarn : ps.dotNone]}>
-              {!noData && <Text style={ps.dotTxt}>{d.pauze}m</Text>}
+            <View style={[ps.dot, !d.hasData ? ps.dotNone : ok ? ps.dotOk : warn ? ps.dotWarn : ps.dotNone]}>
+              {d.hasData && <Text style={ps.dotTxt}>{d.pauze}m</Text>}
             </View>
             <Text style={ps.lbl}>{d.label}</Text>
           </View>
@@ -229,7 +259,7 @@ const ps = StyleSheet.create({
   row: { flexDirection: 'row', marginTop: 4 },
   col: { flex: 1, alignItems: 'center' },
   dot: { width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center', marginBottom: 4 },
-  dotOk: { backgroundColor: '#43a047' },
+  dotOk:   { backgroundColor: '#43a047' },
   dotWarn: { backgroundColor: '#ff9800' },
   dotNone: { backgroundColor: '#e8eaf6' },
   dotTxt: { fontSize: 8, color: '#fff', fontWeight: '700' },
@@ -261,42 +291,65 @@ const sc = StyleSheet.create({
   label: { fontSize: 11, color: '#aaa', marginTop: 2, fontWeight: '600' },
 });
 
-function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
+function ChartCard({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
     <View style={cc.card}>
       <Text style={cc.title}>{title}</Text>
       {children}
+      {note ? <Text style={cc.note}>{note}</Text> : null}
     </View>
   );
 }
 
 const cc = StyleSheet.create({
   card: {
-    backgroundColor: '#fff', borderRadius: 12, padding: 14,
-    marginBottom: 12,
+    backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 12,
     shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 4, elevation: 1,
   },
   title: { fontSize: 13, fontWeight: '700', color: '#333', marginBottom: 10 },
+  note: { fontSize: 10, color: '#aaa', marginTop: 8, textAlign: 'center' },
 });
 
-const ACT_KEY_MAP: Record<string, number> = {
-  'pick up': 0, 'drop off': 1, couple: 2, decouple: 3, start: 4, stop: 5,
-};
-
-// ── Main screen ───────────────────────────────────────────────────────────────
+// ── Main screen ────────────────────────────────────────────────────────────────
 interface Props { refreshTrigger?: number; }
 
 export default function StatisticsScreen({ refreshTrigger }: Props) {
   const { t } = useLang();
   const [period, setPeriod] = useState<Period>('week');
   const [forms, setForms] = useState<DagstaatForm[]>([]);
+  const [selectedDate, setSelectedDate] = useState(todayStr());
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
-  useEffect(() => {
-    getAllDagstaten().then(setForms);
-  }, [refreshTrigger]);
+  useEffect(() => { getAllDagstaten().then(setForms); }, [refreshTrigger]);
 
-  // Locale-aware helpers
-  const dowLbl = (dateStr: string) => (t.dowLabels as unknown as string[])[new Date(dateStr).getDay()] ?? '?';
+  const months  = t.monthNamesShort as unknown as string[];
+  const dowLbls = t.dowLabels       as unknown as string[];
+
+  function dowLbl(dateStr: string) { return dowLbls[new Date(dateStr).getDay()] ?? '?'; }
+
+  function navLabel(p: Period, anchor: string): { main: string; sub: string } {
+    if (p === 'dag') {
+      if (anchor >= todayStr()) return { main: t.statsNavToday, sub: '' };
+      const d = new Date(anchor);
+      return { main: `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`, sub: '' };
+    }
+    if (p === 'week') {
+      const { start, end, weekNr } = getWeekRange(anchor);
+      const ds = new Date(start), de = new Date(end);
+      const sub = ds.getMonth() === de.getMonth()
+        ? `${ds.getDate()}–${de.getDate()} ${months[de.getMonth()]}`
+        : `${ds.getDate()} ${months[ds.getMonth()]}–${de.getDate()} ${months[de.getMonth()]}`;
+      return { main: `${t.weekLabel} ${weekNr}`, sub };
+    }
+    if (p === 'maand') {
+      const d = new Date(anchor);
+      const name = months[d.getMonth()];
+      return { main: name.charAt(0).toUpperCase() + name.slice(1), sub: String(d.getFullYear()) };
+    }
+    const { start } = get3MonthRange(anchor);
+    const ds = new Date(start), de = new Date(anchor);
+    return { main: `${months[ds.getMonth()]}–${months[de.getMonth()]}`, sub: String(de.getFullYear()) };
+  }
 
   const PERIODS_CFG = [
     { key: 'dag'   as Period, label: t.statsPeriodDay },
@@ -305,90 +358,124 @@ export default function StatisticsScreen({ refreshTrigger }: Props) {
     { key: '3m'    as Period, label: t.statsPeriodQuarter },
   ];
 
-  // Activity segments built with translated labels
-  const BASE_ACT_SEGS: ActivitySegment[] = [
-    { label: t.actPickUp,   count: 0, color: '#1565C0', icon: '📦' },
-    { label: t.actDropOff,  count: 0, color: '#0288d1', icon: '🏁' },
-    { label: t.actCouple,   count: 0, color: '#7b1fa2', icon: '🔗' },
-    { label: t.actDecouple, count: 0, color: '#ad1457', icon: '⛓' },
-    { label: t.actStart,    count: 0, color: '#43a047', icon: '▶️' },
-    { label: t.actStop,     count: 0, color: '#e53935', icon: '⏹' },
-  ];
+  // ── Core data computation ──────────────────────────────────────────────────
+  const { kmData, hoursData, dieselData, pauzeData, actForms, summaryForms, dayForms } = useMemo(() => {
+    type Slot = { label: string; km: number; hours: number; diesel: number; forms: DagstaatForm[] };
 
-  // ── Memoised data ──────────────────────────────────────────────────────────
-  const { days7, weeks4, weeks13, today } = useMemo(() => {
-    const raw7 = getLast7DaysRaw(forms);
-    const days7 = raw7.map(d => ({ ...d, label: dowLbl(d.date) }));
-    const weeks4 = getLastNWeeks(forms, 4);
-    const weeks13 = getLastNWeeks(forms, 13);
-    const today = forms.filter(f => isoToDateStr(f.datum) === todayStr());
-    return { days7, weeks4, weeks13, today };
-  }, [forms, t]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Activity segments for current period
-  const actSegments = useMemo(() => {
-    let relevantForms = forms;
-    if (period === 'dag') {
-      relevantForms = forms.filter(f => isoToDateStr(f.datum) === todayStr());
-    } else if (period === 'week') {
-      relevantForms = forms.filter(f => isoToDateStr(f.datum) >= addDays(todayStr(), -6));
-    } else if (period === 'maand') {
-      relevantForms = forms.filter(f => isoToDateStr(f.datum) >= addDays(todayStr(), -29));
+    function daySlot(date: string) {
+      const df = forms.filter(f => isoToDateStr(f.datum) === date);
+      return {
+        label: dowLbl(date),
+        km:     df.reduce((s, f) => s + computeKm(f), 0),
+        hours:  Math.round(df.reduce((s, f) => s + computeHours(f), 0) * 10) / 10,
+        pauze:  df.reduce((s, f) => s + computePauzeMin(f), 0),
+        diesel: Math.round(df.reduce((s, f) => s + computeDiesel(f), 0) * 10) / 10,
+        trips:  df.length,
+        forms:  df,
+      };
     }
-    const counts = countActivities(relevantForms);
-    return BASE_ACT_SEGS.map((seg, i) => {
-      const key = Object.keys(ACT_KEY_MAP).find(k => ACT_KEY_MAP[k] === i)!;
-      return { ...seg, count: counts[key] || 0 };
+
+    function rangeSlot(start: string, end: string, label: string): Slot {
+      const rf = forms.filter(f => { const d = isoToDateStr(f.datum); return d >= start && d <= end; });
+      return {
+        label,
+        km:     rf.reduce((s, f) => s + computeKm(f), 0),
+        hours:  Math.round(rf.reduce((s, f) => s + computeHours(f), 0) * 10) / 10,
+        diesel: Math.round(rf.reduce((s, f) => s + computeDiesel(f), 0) * 10) / 10,
+        forms:  rf,
+      };
+    }
+
+    function pauze7ending(endDate: string) {
+      return Array.from({ length: 7 }, (_, i) => {
+        const ds = daySlot(addDays(endDate, i - 6));
+        return { label: ds.label, pauze: ds.pauze, hasData: ds.trips > 0 };
+      });
+    }
+
+    if (period === 'dag') {
+      const df = forms.filter(f => isoToDateStr(f.datum) === selectedDate);
+      const isToday = selectedDate >= todayStr();
+      const lbl = isToday ? t.statsNavToday : `${new Date(selectedDate).getDate()} ${months[new Date(selectedDate).getMonth()]}`;
+      const km      = df.reduce((s, f) => s + computeKm(f), 0);
+      const hours   = Math.round(df.reduce((s, f) => s + computeHours(f), 0) * 10) / 10;
+      const diesel  = Math.round(df.reduce((s, f) => s + computeDiesel(f), 0) * 10) / 10;
+      return {
+        kmData:    [{ label: lbl, value: km }],
+        hoursData: [{ label: lbl, value: hours }],
+        dieselData: diesel > 0 ? [{ label: lbl, value: diesel }] : [],
+        pauzeData:  pauze7ending(selectedDate),
+        actForms:   df,
+        summaryForms: df,
+        dayForms:   df,
+      };
+    }
+
+    if (period === 'week') {
+      const { start } = getWeekRange(selectedDate);
+      const days = Array.from({ length: 7 }, (_, i) => daySlot(addDays(start, i)));
+      const allForms = days.flatMap(d => d.forms);
+      return {
+        kmData:    days.map(d => ({ label: d.label, value: d.km })),
+        hoursData: days.map(d => ({ label: d.label, value: d.hours })),
+        dieselData: days.map(d => ({ label: d.label, value: d.diesel })),
+        pauzeData: days.map(d => ({ label: d.label, pauze: d.pauze, hasData: d.trips > 0 })),
+        actForms: allForms, summaryForms: allForms, dayForms: [],
+      };
+    }
+
+    if (period === 'maand') {
+      const { start: mStart, end: mEnd } = getMonthRange(selectedDate);
+      const mForms = forms.filter(f => { const d = isoToDateStr(f.datum); return d >= mStart && d <= mEnd; });
+      const slots  = getWeeksInMonth(selectedDate).map(w => rangeSlot(w.start, w.end, `W${w.weekNr}`));
+      return {
+        kmData:    slots.map(s => ({ label: s.label, value: s.km })),
+        hoursData: slots.map(s => ({ label: s.label, value: s.hours })),
+        dieselData: slots.map(s => ({ label: s.label, value: s.diesel })),
+        pauzeData: pauze7ending(mEnd),
+        actForms: mForms, summaryForms: mForms, dayForms: [],
+      };
+    }
+
+    // 3m — 3 monthly bars
+    const { start: qStart, end: qEnd } = get3MonthRange(selectedDate);
+    const qForms = forms.filter(f => { const d = isoToDateStr(f.datum); return d >= qStart && d <= qEnd; });
+    const d = new Date(selectedDate);
+    const monthBars = [0, 1, 2].map(i => {
+      const md = new Date(d.getFullYear(), d.getMonth() - 2 + i, 1);
+      const { start, end } = getMonthRange(md.toISOString().slice(0, 10));
+      const lbl = months[md.getMonth()].charAt(0).toUpperCase() + months[md.getMonth()].slice(1);
+      return rangeSlot(start, end, lbl);
     });
-  }, [forms, period, t]); // eslint-disable-line react-hooks/exhaustive-deps
+    return {
+      kmData:    monthBars.map(s => ({ label: s.label, value: s.km })),
+      hoursData: monthBars.map(s => ({ label: s.label, value: s.hours })),
+      dieselData: monthBars.map(s => ({ label: s.label, value: s.diesel })),
+      pauzeData: pauze7ending(qEnd),
+      actForms: qForms, summaryForms: qForms, dayForms: [],
+    };
+  }, [forms, period, selectedDate, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Bar chart data for selected period
-  const kmData: BarData[] = useMemo(() => {
-    if (period === 'dag') {
-      return today.map(f => ({
-        label: (f.rows.find(r => r.werkzaamheden === 'start')?.plaatsnaam || '—').slice(0, 5),
-        value: computeKm(f),
-      }));
-    }
-    if (period === 'week')  return days7.map(d => ({ label: d.label, value: d.km }));
-    if (period === 'maand') return weeks4.map(w => ({ label: w.label, value: w.km }));
-    return weeks13.map(w => ({ label: w.label, value: w.km }));
-  }, [period, days7, weeks4, weeks13, today]);
+  const summary = useMemo(() => sumForms(summaryForms), [summaryForms]);
 
-  const hoursData: BarData[] = useMemo(() => {
-    if (period === 'dag')   return today.map(f => ({ label: t.statsToday, value: computeHours(f) }));
-    if (period === 'week')  return days7.map(d => ({ label: d.label, value: d.hours }));
-    if (period === 'maand') return weeks4.map(w => ({ label: w.label, value: w.hours }));
-    return weeks13.map(w => ({ label: w.label, value: w.hours }));
-  }, [period, days7, weeks4, weeks13, today, t]);
+  const actSegments = useMemo((): ActivitySegment[] => {
+    const counts = countActivities(actForms);
+    return [
+      { label: t.actPickUp,   count: counts['pick up']  || 0, color: '#1565C0', icon: '📦' },
+      { label: t.actDropOff,  count: counts['drop off'] || 0, color: '#0288d1', icon: '🏁' },
+      { label: t.actCouple,   count: counts['couple']   || 0, color: '#7b1fa2', icon: '🔗' },
+      { label: t.actDecouple, count: counts['decouple'] || 0, color: '#ad1457', icon: '⛓' },
+      { label: t.actStart,    count: counts['start']    || 0, color: '#43a047', icon: '▶️' },
+      { label: t.actStop,     count: counts['stop']     || 0, color: '#e53935', icon: '⏹' },
+    ];
+  }, [actForms, t]);
 
-  const dieselData: BarData[] = useMemo(() => {
-    if (period === 'dag')   return today.map(f => ({ label: t.statsToday, value: computeDiesel(f) }));
-    if (period === 'week')  return days7.map(d => ({ label: d.label, value: d.diesel }));
-    if (period === 'maand') return weeks4.map(w => ({ label: w.label, value: w.diesel }));
-    return weeks13.map(w => ({ label: w.label, value: w.diesel }));
-  }, [period, days7, weeks4, weeks13, today, t]);
+  const canGoForward = !isAtCurrentPeriod(period, selectedDate);
 
-  const pauze7Days = useMemo(() => days7.map(d => ({
-    label: d.label,
-    pauze: d.pauze,
-    hasData: d.trips > 0,
-  })), [days7]);
-
-  // Summary numbers
-  const summary = useMemo(() => {
-    let rf = forms;
-    if (period === 'dag')   rf = forms.filter(f => isoToDateStr(f.datum) === todayStr());
-    else if (period === 'week')  rf = forms.filter(f => isoToDateStr(f.datum) >= addDays(todayStr(), -6));
-    else if (period === 'maand') rf = forms.filter(f => isoToDateStr(f.datum) >= addDays(todayStr(), -29));
-    const totalKm    = rf.reduce((s, f) => s + computeKm(f), 0);
-    const totalHours = rf.reduce((s, f) => s + computeHours(f), 0);
-    const avgHours   = rf.length ? totalHours / rf.length : 0;
-    const totalDiesel = rf.reduce((s, f) => s + computeDiesel(f), 0);
-    return { totalKm, avgHours, totalDiesel, trips: rf.length };
-  }, [forms, period]);
-
-  const todayForm = forms.find(f => isoToDateStr(f.datum) === todayStr());
+  const handleDatePickerChange = useCallback((_: unknown, date?: Date) => {
+    setShowDatePicker(false);
+    if (date) setSelectedDate(date.toISOString().slice(0, 10));
+  }, []);
 
   if (forms.length === 0) {
     return (
@@ -399,6 +486,8 @@ export default function StatisticsScreen({ refreshTrigger }: Props) {
       </View>
     );
   }
+
+  const { main: navMain, sub: navSub } = navLabel(period, selectedDate);
 
   return (
     <ScrollView style={main.scroll} contentContainerStyle={main.content}>
@@ -415,6 +504,34 @@ export default function StatisticsScreen({ refreshTrigger }: Props) {
         ))}
       </View>
 
+      {/* Date navigator */}
+      <View style={main.navBar}>
+        <TouchableOpacity style={main.navArrow} onPress={() => setSelectedDate(navigateAnchor(period, selectedDate, -1))}>
+          <Text style={main.navArrowTxt}>‹</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={main.navLabel} onPress={() => setShowDatePicker(true)} activeOpacity={0.7}>
+          <Text style={main.navMain}>{navMain}</Text>
+          {navSub ? <Text style={main.navSub}>{navSub}</Text> : null}
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[main.navArrow, !canGoForward && main.navArrowDisabled]}
+          onPress={() => { if (canGoForward) setSelectedDate(navigateAnchor(period, selectedDate, 1)); }}
+          disabled={!canGoForward}
+        >
+          <Text style={[main.navArrowTxt, !canGoForward && main.navArrowDisabled]}>{canGoForward ? '›' : '·'}</Text>
+        </TouchableOpacity>
+      </View>
+
+      {showDatePicker && (
+        <DateTimePicker
+          value={new Date(selectedDate)}
+          mode="date"
+          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+          maximumDate={new Date()}
+          onChange={handleDatePickerChange}
+        />
+      )}
+
       {/* Summary cards */}
       <View style={main.cards}>
         <StatCard icon="🛣" value={fmt(summary.totalKm)} unit="km" label={t.statsTotalKm} color="#1565C0" />
@@ -422,11 +539,11 @@ export default function StatisticsScreen({ refreshTrigger }: Props) {
       </View>
       <View style={main.cards}>
         <StatCard icon="📋" value={String(summary.trips)} unit={t.historyRitten} label={t.statsDagstaten} color="#e65100" />
-        <StatCard icon="⛽" value={fmt(summary.totalDiesel, 0)} unit="L" label="Diesel" color="#6a1b9a" />
+        <StatCard icon="⛽" value={fmt(summary.totalDiesel)} unit="L" label="Diesel" color="#6a1b9a" />
       </View>
 
       {/* KM chart */}
-      <ChartCard title={`${t.statsKmTitle}${period === 'dag' ? ` — ${t.statsToday}` : ''}`}>
+      <ChartCard title={t.statsKmTitle}>
         {kmData.every(d => d.value === 0)
           ? <Text style={main.noDataTxt}>{t.statsNoKmData}</Text>
           : <BarChart data={kmData} chartH={110} barColor="#1565C0" />
@@ -434,7 +551,7 @@ export default function StatisticsScreen({ refreshTrigger }: Props) {
       </ChartCard>
 
       {/* Hours chart */}
-      <ChartCard title={`${t.statsHoursTitle}${period === 'dag' ? ` — ${t.statsToday}` : ''}`}>
+      <ChartCard title={t.statsHoursTitle} note={period !== 'dag' ? t.statsHoursNote : undefined}>
         {hoursData.every(d => d.value === 0)
           ? <Text style={main.noDataTxt}>{t.statsNoHoursData}</Text>
           : <BarChart
@@ -444,7 +561,6 @@ export default function StatisticsScreen({ refreshTrigger }: Props) {
               refLine={period !== 'dag' ? { value: 9, label: t.statsEuMaxLabel } : undefined}
             />
         }
-        {period !== 'dag' && <Text style={main.chartNote}>{t.statsHoursNote}</Text>}
       </ChartCard>
 
       {/* Activities */}
@@ -453,9 +569,8 @@ export default function StatisticsScreen({ refreshTrigger }: Props) {
       </ChartCard>
 
       {/* Pauze compliance */}
-      <ChartCard title={t.statsPauzeTitle}>
-        <PauzeRow days={pauze7Days} />
-        <Text style={main.chartNote}>{t.statsPauzeNote}</Text>
+      <ChartCard title={t.statsPauzeTitle} note={t.statsPauzeNote}>
+        <PauzeRow days={pauzeData} />
       </ChartCard>
 
       {/* Diesel chart */}
@@ -465,23 +580,24 @@ export default function StatisticsScreen({ refreshTrigger }: Props) {
         </ChartCard>
       )}
 
-      {/* Today detail */}
-      {period === 'dag' && todayForm && (
+      {/* Day detail — events list */}
+      {period === 'dag' && dayForms.length > 0 && (
         <ChartCard title={t.statsTodayActionsTitle}>
-          {todayForm.rows
-            .filter(r => r.werkzaamheden)
-            .sort((a, b) => (a.aankomsttijd || a.vertrektijd || '').localeCompare(b.aankomsttijd || b.vertrektijd || ''))
-            .map((r) => (
-              <View key={r.id} style={main.actRow}>
-                <Text style={main.actTime}>{r.aankomsttijd || r.vertrektijd || '—'}</Text>
-                <View style={main.actBody}>
-                  <Text style={main.actAct}>{getActLabel(r.werkzaamheden, t).toUpperCase()}</Text>
-                  {r.plaatsnaam ? <Text style={main.actPlace}>{r.plaatsnaam}</Text> : null}
-                  {r.kmStand ? <Text style={main.actKm}>km {r.kmStand}</Text> : null}
+          {dayForms.flatMap(f =>
+            f.rows
+              .filter(r => r.werkzaamheden)
+              .sort((a, b) => (a.aankomsttijd || a.vertrektijd || '').localeCompare(b.aankomsttijd || b.vertrektijd || ''))
+              .map(r => (
+                <View key={r.id} style={main.actRow}>
+                  <Text style={main.actTime}>{r.aankomsttijd || r.vertrektijd || '—'}</Text>
+                  <View style={main.actBody}>
+                    <Text style={main.actAct}>{getActLabel(r.werkzaamheden, t).toUpperCase()}</Text>
+                    {r.plaatsnaam ? <Text style={main.actPlace}>{r.plaatsnaam}</Text> : null}
+                    {r.kmStand    ? <Text style={main.actKm}>km {r.kmStand}</Text>    : null}
+                  </View>
                 </View>
-              </View>
-            ))
-          }
+              ))
+          )}
         </ChartCard>
       )}
 
@@ -497,14 +613,29 @@ const main = StyleSheet.create({
   emptyIcon: { fontSize: 60, marginBottom: 16 },
   emptyTxt: { fontSize: 18, fontWeight: '600', color: '#333', textAlign: 'center' },
   emptyHint: { fontSize: 13, color: '#888', textAlign: 'center', marginTop: 8 },
-  switcher: { flexDirection: 'row', backgroundColor: '#e8eaf6', borderRadius: 12, padding: 3, marginBottom: 16, gap: 2 },
+
+  switcher: { flexDirection: 'row', backgroundColor: '#e8eaf6', borderRadius: 12, padding: 3, marginBottom: 10, gap: 2 },
   switchBtn: { flex: 1, borderRadius: 10, paddingVertical: 8, alignItems: 'center' },
   switchBtnActive: { backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 3, elevation: 2 },
   switchTxt: { fontSize: 12, fontWeight: '600', color: '#888' },
   switchTxtActive: { color: '#1565C0' },
+
+  navBar: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    backgroundColor: '#fff', borderRadius: 12, marginBottom: 12,
+    paddingVertical: 6, paddingHorizontal: 4,
+    shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 4, elevation: 1,
+  },
+  navArrow: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 22 },
+  navArrowDisabled: { opacity: 0.3 },
+  navArrowTxt: { fontSize: 28, fontWeight: '300', color: '#1565C0', lineHeight: 32 },
+  navLabel: { flex: 1, alignItems: 'center', paddingVertical: 4 },
+  navMain: { fontSize: 15, fontWeight: '700', color: '#222' },
+  navSub: { fontSize: 11, color: '#888', marginTop: 1 },
+
   cards: { flexDirection: 'row', gap: 10, marginBottom: 10 },
   noDataTxt: { fontSize: 13, color: '#bbb', textAlign: 'center', paddingVertical: 20 },
-  chartNote: { fontSize: 10, color: '#aaa', marginTop: 8, textAlign: 'center' },
+
   actRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
   actTime: { fontSize: 13, fontWeight: '700', color: '#1565C0', width: 44 },
   actBody: { flex: 1 },
