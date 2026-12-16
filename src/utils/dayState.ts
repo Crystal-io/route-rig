@@ -51,7 +51,40 @@ export const ACTIVITY_META: Record<string, ActivityMeta> = {
     inactiveBg: '#e0f2f1', inactiveText: '#00695c',
     timeType: 'aankomst',
   },
+  load: {
+    label: 'Load', icon: '📥',
+    borderColor: '#8d5f00', activeBg: '#8d5f00', activeText: '#fff',
+    inactiveBg: '#fff8e1', inactiveText: '#8d5f00',
+    timeType: 'vertrek',
+  },
+  unload: {
+    label: 'Unload', icon: '📤',
+    borderColor: '#ad1457', activeBg: '#ad1457', activeText: '#fff',
+    inactiveBg: '#fce4ec', inactiveText: '#ad1457',
+    timeType: 'aankomst',
+  },
 };
+
+/**
+ * Display order for the 2-column activity grid: every row is a pair,
+ * opening action on the left, closing action on the right.
+ */
+export const ACTIVITY_ORDER = [
+  'start',   'stop',
+  'couple',  'decouple',
+  'pick up', 'drop off',
+  'load',    'unload',
+] as const;
+
+/** Activities that usually happen at the previous stop → pre-fill its location */
+export function prefillsLocation(act: string): boolean {
+  return act === 'couple' || act === 'pick up' || act === 'load';
+}
+
+/** Activities on the container already on the truck → pre-fill its number */
+export function prefillsContainer(act: string): boolean {
+  return act === 'drop off' || act === 'load' || act === 'unload';
+}
 
 // ─── Field visibility ─────────────────────────────────────────────────────────
 
@@ -80,12 +113,12 @@ export function getFieldVisibility(werkzaamheden: string): FieldVisibility {
 
   return {
     timeType: meta?.timeType ?? 'both',
-    // km: shown whenever driver just drove to this location (all 6 activities)
-    odometer: has('start', 'stop', 'couple', 'decouple', 'pick up', 'drop off'),
+    // km: shown whenever driver just drove to this location (all activities)
+    odometer: has(...ACTIVITY_ORDER),
     // container: shown when a container is involved
-    container: has('couple', 'pick up', 'drop off', 'decouple'),
+    container: has('couple', 'decouple', 'pick up', 'drop off', 'load', 'unload'),
     // rit nr: shown for billable events
-    tripNr: has('couple', 'pick up', 'drop off'),
+    tripNr: has('couple', 'pick up', 'drop off', 'load', 'unload'),
     break_: has('stop'),
     dagTotaal: has('stop'),
   };
@@ -96,15 +129,16 @@ export function getFieldVisibility(werkzaamheden: string): FieldVisibility {
 export type DayPhase =
   | 'not_started'   // before first Start
   | 'driving_solo'  // started, no trailer
-  | 'coupled'       // trailer attached, no cargo
-  | 'loaded'        // trailer with cargo
+  | 'coupled'       // trailer attached, no container picked up
+  | 'picked_up'     // container on the trailer
+  | 'loaded'        // cargo loaded, waiting to be unloaded
   | 'done';         // stopped for the day
 
 export interface DayStateSummary {
   phase: DayPhase;
   /** Next logical activities to suggest */
   suggestions: string[];
-  /** Container nr currently on the truck, for pre-filling drop off */
+  /** Container nr currently on the truck, for pre-filling drop off / load / unload */
   activeContainerNr?: string;
   /** Location of the last row, for pre-filling next row */
   lastLocation?: string;
@@ -114,6 +148,8 @@ export function computeDayState(rows: TripRow[]): DayStateSummary {
   let phase: DayPhase = 'not_started';
   let activeContainerNr: string | undefined;
   let lastLocation: string | undefined;
+  // Was a container picked up? Decides where the day returns to after unloading
+  let pickedUp = false;
 
   for (const row of rows) {
     if (row.plaatsnaam) lastLocation = row.plaatsnaam;
@@ -125,18 +161,31 @@ export function computeDayState(rows: TripRow[]): DayStateSummary {
         case 'start':    phase = 'driving_solo'; break;
         case 'couple':
           phase = 'coupled';
+          pickedUp = false;
           if (row.containerNr) activeContainerNr = row.containerNr;
           break;
         case 'pick up':
-          phase = 'loaded';
+          phase = 'picked_up';
+          pickedUp = true;
           if (row.containerNr) activeContainerNr = row.containerNr;
           break;
         case 'drop off':
           phase = 'coupled';
+          pickedUp = false;
           activeContainerNr = undefined;
+          break;
+        case 'load':
+          phase = 'loaded';
+          if (row.containerNr) activeContainerNr = row.containerNr;
+          break;
+        case 'unload':
+          // Only the cargo is gone — the container itself stays on the truck
+          phase = pickedUp ? 'picked_up' : 'coupled';
+          if (row.containerNr) activeContainerNr = row.containerNr;
           break;
         case 'decouple':
           phase = 'driving_solo';
+          pickedUp = false;
           activeContainerNr = undefined;
           break;
         case 'stop':     phase = 'done'; break;
@@ -151,8 +200,9 @@ function getSuggestions(phase: DayPhase): string[] {
   switch (phase) {
     case 'not_started':  return ['start'];
     case 'driving_solo': return ['couple', 'stop'];
-    case 'coupled':      return ['pick up', 'decouple'];
-    case 'loaded':       return ['drop off'];
+    case 'coupled':      return ['pick up', 'load', 'decouple'];
+    case 'picked_up':    return ['drop off', 'load', 'unload'];
+    case 'loaded':       return ['unload', 'drop off'];
     case 'done':         return [];
   }
 }

@@ -104,8 +104,10 @@ export const translations = {
     actStop: 'Stop',
     actCouple: 'Koppelen',
     actDecouple: 'Ontkoppelen',
-    actPickUp: 'Laden',
-    actDropOff: 'Lossen',
+    actPickUp: 'Ophalen',
+    actDropOff: 'Afzetten',
+    actLoad: 'Laden',
+    actUnload: 'Lossen',
 
     // History detail view
     historyBack: '← Terug',
@@ -273,6 +275,8 @@ export const translations = {
     actDecouple: 'Decouple',
     actPickUp: 'Pick up',
     actDropOff: 'Drop off',
+    actLoad: 'Load',
+    actUnload: 'Unload',
 
     // History detail view
     historyBack: '← Back',
@@ -346,6 +350,8 @@ export function getActLabel(act: string, t: T): string {
     case 'decouple': return t.actDecouple;
     case 'pick up':  return t.actPickUp;
     case 'drop off': return t.actDropOff;
+    case 'load':     return t.actLoad;
+    case 'unload':   return t.actUnload;
     default: return act;
   }
 }

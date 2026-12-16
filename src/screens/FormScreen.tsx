@@ -13,7 +13,7 @@ import { useLang } from '../i18n/LanguageContext';
 import TripRowCard from '../components/TripRowCard';
 import EventSummaryCard from '../components/EventSummaryCard';
 import NewEventForm from '../components/NewEventForm';
-import { computeDayState, findPreviousKm, ACTIVITY_META } from '../utils/dayState';
+import { computeDayState, findPreviousKm, prefillsContainer, prefillsLocation } from '../utils/dayState';
 
 function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -180,11 +180,11 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
     const dayState = computeDayState(form.rows);
     const lastRow = form.rows[form.rows.length - 1];
     const presetLocation =
-      activity && ['couple', 'pick up'].includes(activity) && lastRow?.plaatsnaam
+      activity && prefillsLocation(activity) && lastRow?.plaatsnaam
         ? lastRow.plaatsnaam
         : undefined;
     const presetContainer =
-      activity === 'drop off' ? dayState.activeContainerNr : undefined;
+      activity && prefillsContainer(activity) ? dayState.activeContainerNr : undefined;
     set('rows', [...form.rows, emptyRow(activity, presetLocation, presetContainer)]);
   }
 
@@ -330,6 +330,9 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
                 {/* New event form — always shown unless day is done */}
                 {dayState.phase !== 'done' ? (
                   <NewEventForm
+                    // Fresh draft after every saved event, even when the phase stays the same
+                    // (e.g. two unloads in a row) — otherwise the row id would be reused
+                    key={lastRow?.id ?? 'first'}
                     dayState={dayState}
                     previousKm={findPreviousKm(form.rows, form.rows.length)}
                     onSave={addEventRow}

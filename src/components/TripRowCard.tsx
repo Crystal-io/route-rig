@@ -7,7 +7,7 @@ import TimePicker from './TimePicker';
 import LocationInput from './LocationInput';
 import OdometerInput from './OdometerInput';
 import BreakPicker from './BreakPicker';
-import { getFieldVisibility, ACTIVITY_META } from '../utils/dayState';
+import { getFieldVisibility, ACTIVITY_META, ACTIVITY_ORDER } from '../utils/dayState';
 
 function containerNrInvalid(raw: string): boolean {
   if (!raw) return false;
@@ -37,9 +37,6 @@ function calcDagTotaal(aankomst: string, vertrek: string, pauseMin: string): str
   const result = diff - pause;
   return result >= 0 ? minToHHMM(result) : '';
 }
-
-// All activities in display order: suggested ones can be highlighted by parent
-const ALL_ACTIVITIES = ['start', 'couple', 'decouple', 'pick up', 'drop off', 'stop'] as const;
 
 interface Props {
   row: TripRow;
@@ -127,10 +124,10 @@ export default function TripRowCard({
       </View>
 
       {/* ── Activity picker — FIRST ──
-          All 6 options always visible. Suggested ones are brighter.
+          One pair per row, all options always visible. Suggested ones are brighter.
           No option is locked out — driver can always pick freely. */}
       <View style={styles.activityGrid}>
-        {ALL_ACTIVITIES.map(act => {
+        {ACTIVITY_ORDER.map(act => {
           const meta = ACTIVITY_META[act];
           const isSelected = selectedActs.includes(act);
           const isSuggested = suggestedActivities.includes(act);
@@ -148,7 +145,7 @@ export default function TripRowCard({
               activeOpacity={0.7}
             >
               <Text style={styles.actIcon}>{meta.icon}</Text>
-              <Text style={[
+              <Text numberOfLines={1} style={[
                 styles.actLabel,
                 { color: isSelected ? meta.activeText : meta.inactiveText },
                 isOther && styles.actLabelMuted,
@@ -270,19 +267,19 @@ const styles = StyleSheet.create({
   },
   deleteTxt: { color: '#c62828', fontSize: 13, fontWeight: '700' },
 
-  // Activity grid: 3 columns, 2 rows
+  // Activity grid: 2 columns, one pair per row
   activityGrid: {
     flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10,
   },
   actChip: {
-    flexBasis: '31%', flexGrow: 1,
+    flexBasis: '48%', flexGrow: 1, minHeight: 44,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     borderWidth: 1.5, borderRadius: 8,
-    paddingVertical: 8, paddingHorizontal: 4, gap: 4,
+    paddingVertical: 6, paddingHorizontal: 4, gap: 6,
   },
   actChipMuted: { opacity: 0.45 },
-  actIcon: { fontSize: 14 },
-  actLabel: { fontSize: 12, fontWeight: '600' },
+  actIcon: { fontSize: 15 },
+  actLabel: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
   actLabelMuted: {},
 
   row2: { flexDirection: 'row', gap: 8 },

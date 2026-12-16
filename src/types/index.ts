@@ -5,6 +5,8 @@ export type Werkzaamheden =
   | 'decouple'
   | 'pick up'
   | 'drop off'
+  | 'load'
+  | 'unload'
   | 'other';
 
 export interface TripRow {

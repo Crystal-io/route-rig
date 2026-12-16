@@ -463,6 +463,8 @@ export default function StatisticsScreen({ refreshTrigger }: Props) {
     return [
       { label: t.actPickUp,   count: counts['pick up']  || 0, color: '#1565C0', icon: '📦' },
       { label: t.actDropOff,  count: counts['drop off'] || 0, color: '#0288d1', icon: '🏁' },
+      { label: t.actLoad,     count: counts['load']     || 0, color: '#f9a825', icon: '📥' },
+      { label: t.actUnload,   count: counts['unload']   || 0, color: '#00897b', icon: '📤' },
       { label: t.actCouple,   count: counts['couple']   || 0, color: '#7b1fa2', icon: '🔗' },
       { label: t.actDecouple, count: counts['decouple'] || 0, color: '#ad1457', icon: '⛓' },
       { label: t.actStart,    count: counts['start']    || 0, color: '#43a047', icon: '▶️' },

@@ -3,7 +3,9 @@ import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, Alert,
 } from 'react-native';
 import { TripRow } from '../types';
-import { DayStateSummary, ACTIVITY_META, getFieldVisibility } from '../utils/dayState';
+import {
+  DayStateSummary, ACTIVITY_META, ACTIVITY_ORDER, getFieldVisibility, prefillsContainer, prefillsLocation,
+} from '../utils/dayState';
 import { useLang } from '../i18n/LanguageContext';
 import { getActLabel } from '../i18n/translations';
 import TimePicker from './TimePicker';
@@ -40,8 +42,6 @@ function containerNrInvalid(raw: string): boolean {
   return !/^[A-Z]{4}\d{7}$/.test(s);
 }
 
-const ALL_ACTIVITIES = ['start', 'couple', 'decouple', 'pick up', 'drop off', 'stop'] as const;
-
 function makeDraft(dayState: DayStateSummary): TripRow {
   const suggested = dayState.suggestions[0] ?? '';
   return {
@@ -53,8 +53,8 @@ function makeDraft(dayState: DayStateSummary): TripRow {
     dagTotaal: '',
     genotenPauze: '',
     correctieCao: '',
-    // pre-fill container for drop off
-    containerNr: suggested === 'drop off' ? (dayState.activeContainerNr ?? '') : '',
+    // pre-fill the container that is already on the truck
+    containerNr: prefillsContainer(suggested) ? (dayState.activeContainerNr ?? '') : '',
     ritNr: '',
     werkzaamheden: suggested,
   };
@@ -116,14 +116,14 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
           updated.vertrektijd = '';
         }
       }
-      // pre-fill location from same stop (couple/pick up = you're still there)
-      if (act === 'couple' || act === 'pick up') {
+      // pre-fill location from same stop (couple/pick up/load = you're still there)
+      if (prefillsLocation(act)) {
         if (!updated.plaatsnaam && dayState.lastLocation) {
           updated.plaatsnaam = dayState.lastLocation;
         }
       }
-      // pre-fill container for drop off
-      if (act === 'drop off' && !updated.containerNr && dayState.activeContainerNr) {
+      // pre-fill the container that is already on the truck
+      if (prefillsContainer(act) && !updated.containerNr && dayState.activeContainerNr) {
         updated.containerNr = dayState.activeContainerNr;
       }
       return updated;
@@ -159,9 +159,9 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
         label={timeLabel}
       />
 
-      {/* Activity selector — all 6 always visible */}
+      {/* Activity selector — one pair per row, all always visible */}
       <View style={styles.actGrid}>
-        {ALL_ACTIVITIES.map(act => {
+        {ACTIVITY_ORDER.map(act => {
           const meta = ACTIVITY_META[act];
           const isSelected = draft.werkzaamheden === act;
           const isSuggested = dayState.suggestions.includes(act);
@@ -189,7 +189,7 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
               <Text style={[styles.actIcon, isSelected && styles.actIconSelected]}>
                 {meta.icon}
               </Text>
-              <Text style={[
+              <Text numberOfLines={1} style={[
                 styles.actLabel,
                 { color: isSelected ? meta.activeText : meta.inactiveText },
                 isSelected && styles.actLabelSelected,
@@ -287,9 +287,9 @@ const styles = StyleSheet.create({
 
   actGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
   actChip: {
-    flexBasis: '31%', flexGrow: 1,
+    flexBasis: '48%', flexGrow: 1, minHeight: 44,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1.5, borderRadius: 8, paddingVertical: 8, gap: 4,
+    borderWidth: 1.5, borderRadius: 8, paddingVertical: 6, paddingHorizontal: 4, gap: 6,
   },
   // State 1 — not relevant right now
   actChipMuted: { opacity: 0.35 },
@@ -306,9 +306,9 @@ const styles = StyleSheet.create({
   actCheck: {
     fontSize: 12, color: '#fff', fontWeight: '900', marginRight: -2,
   },
-  actIcon: { fontSize: 14 },
-  actIconSelected: { fontSize: 15 },
-  actLabel: { fontSize: 12, fontWeight: '600' },
+  actIcon: { fontSize: 15 },
+  actIconSelected: { fontSize: 16 },
+  actLabel: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
   actLabelSelected: { fontWeight: '800', letterSpacing: 0.1 },
 
   fieldWrap: { marginBottom: 8 },
