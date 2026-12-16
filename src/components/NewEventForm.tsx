@@ -12,6 +12,7 @@ import TimePicker from './TimePicker';
 import LocationInput from './LocationInput';
 import OdometerInput from './OdometerInput';
 import BreakPicker from './BreakPicker';
+import ActivityIcon from './ActivityIcon';
 
 function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -186,13 +187,7 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
               activeOpacity={0.7}
             >
               {isSelected && <Text style={styles.actCheck}>✓</Text>}
-              <Text style={[
-                styles.actIcon,
-                { color: isSelected ? meta.activeText : meta.inactiveText },
-                isSelected && styles.actIconSelected,
-              ]}>
-                {meta.icon}
-              </Text>
+              <ActivityIcon act={act} size={isSelected ? 16 : 15} />
               <Text numberOfLines={1} style={[
                 styles.actLabel,
                 { color: isSelected ? meta.activeText : meta.inactiveText },
@@ -310,8 +305,6 @@ const styles = StyleSheet.create({
   actCheck: {
     fontSize: 12, color: '#fff', fontWeight: '900', marginRight: -2,
   },
-  actIcon: { fontSize: 15, fontWeight: '700' },
-  actIconSelected: { fontSize: 16 },
   actLabel: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
   actLabelSelected: { fontWeight: '800', letterSpacing: 0.1 },
 

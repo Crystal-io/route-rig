@@ -7,6 +7,7 @@ import { DagstaatForm } from '../types';
 import { getAllDagstaten } from '../storage/db';
 import { useLang } from '../i18n/LanguageContext';
 import { getActLabel } from '../i18n/translations';
+import ActivityIcon from '../components/ActivityIcon';
 
 const { width: SW } = Dimensions.get('window');
 
@@ -201,7 +202,7 @@ const bs = StyleSheet.create({
   refLbl: { fontSize: 9, color: '#e53935', fontWeight: '700' },
 });
 
-interface ActivitySegment { label: string; count: number; color: string; icon: string; }
+interface ActivitySegment { act: string; label: string; count: number; color: string; }
 
 function ActivityBar({ segments, noDataLabel }: { segments: ActivitySegment[]; noDataLabel: string }) {
   const total = segments.reduce((s, a) => s + a.count, 0);
@@ -217,7 +218,8 @@ function ActivityBar({ segments, noDataLabel }: { segments: ActivitySegment[]; n
         {segments.filter(s => s.count > 0).map((seg, i) => (
           <View key={i} style={cs.legendItem}>
             <View style={[cs.dot, { backgroundColor: seg.color }]} />
-            <Text style={cs.legendTxt}>{seg.icon} {seg.label}</Text>
+            <ActivityIcon act={seg.act} size={11} />
+            <Text style={cs.legendTxt}>{seg.label}</Text>
             <Text style={cs.legendNum}>{seg.count}</Text>
           </View>
         ))}
@@ -461,14 +463,14 @@ export default function StatisticsScreen({ refreshTrigger }: Props) {
   const actSegments = useMemo((): ActivitySegment[] => {
     const counts = countActivities(actForms);
     return [
-      { label: t.actPickUp,   count: counts['pick up']  || 0, color: '#1565C0', icon: '📦' },
-      { label: t.actDropOff,  count: counts['drop off'] || 0, color: '#0288d1', icon: '🏁' },
-      { label: t.actLoad,     count: counts['load']     || 0, color: '#f9a825', icon: '📦→🚛' },
-      { label: t.actUnload,   count: counts['unload']   || 0, color: '#00897b', icon: '🚛→📦' },
-      { label: t.actCouple,   count: counts['couple']   || 0, color: '#7b1fa2', icon: '🔗' },
-      { label: t.actDecouple, count: counts['decouple'] || 0, color: '#ad1457', icon: '⛓' },
-      { label: t.actStart,    count: counts['start']    || 0, color: '#43a047', icon: '▶️' },
-      { label: t.actStop,     count: counts['stop']     || 0, color: '#e53935', icon: '⏹' },
+      { act: 'pick up',  label: t.actPickUp,   count: counts['pick up'] || 0, color: '#1565C0' },
+      { act: 'drop off', label: t.actDropOff,  count: counts['drop off'] || 0, color: '#0288d1' },
+      { act: 'load',     label: t.actLoad,     count: counts['load'] || 0, color: '#f9a825' },
+      { act: 'unload',   label: t.actUnload,   count: counts['unload'] || 0, color: '#00897b' },
+      { act: 'couple',   label: t.actCouple,   count: counts['couple'] || 0, color: '#7b1fa2' },
+      { act: 'decouple', label: t.actDecouple, count: counts['decouple'] || 0, color: '#ad1457' },
+      { act: 'start',    label: t.actStart,    count: counts['start'] || 0, color: '#43a047' },
+      { act: 'stop',     label: t.actStop,     count: counts['stop'] || 0, color: '#e53935' },
     ];
   }, [actForms, t]);
 

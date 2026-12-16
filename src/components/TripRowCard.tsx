@@ -7,6 +7,7 @@ import TimePicker from './TimePicker';
 import LocationInput from './LocationInput';
 import OdometerInput from './OdometerInput';
 import BreakPicker from './BreakPicker';
+import ActivityIcon from './ActivityIcon';
 import { getFieldVisibility, ACTIVITY_META, ACTIVITY_ORDER } from '../utils/dayState';
 
 function containerNrInvalid(raw: string): boolean {
@@ -144,9 +145,7 @@ export default function TripRowCard({
               onPress={() => handleActivityToggle(act)}
               activeOpacity={0.7}
             >
-              <Text style={[styles.actIcon, { color: isSelected ? meta.activeText : meta.inactiveText }]}>
-                {meta.icon}
-              </Text>
+              <ActivityIcon act={act} size={15} />
               <Text numberOfLines={1} style={[
                 styles.actLabel,
                 { color: isSelected ? meta.activeText : meta.inactiveText },
@@ -280,7 +279,6 @@ const styles = StyleSheet.create({
     paddingVertical: 6, paddingHorizontal: 4, gap: 6,
   },
   actChipMuted: { opacity: 0.45 },
-  actIcon: { fontSize: 15, fontWeight: '700' },
   actLabel: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
   actLabelMuted: {},
 

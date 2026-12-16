@@ -4,7 +4,8 @@ import { TripRow } from '../types';
 
 export interface ActivityMeta {
   label: string;
-  icon: string;
+  /** Emoji. Not set for load/unload — those are drawn, see ActivityIcon */
+  icon?: string;
   borderColor: string;
   activeBg: string;
   activeText: string;
@@ -52,13 +53,13 @@ export const ACTIVITY_META: Record<string, ActivityMeta> = {
     timeType: 'aankomst',
   },
   load: {
-    label: 'Load', icon: '📦→🚛',
+    label: 'Load',
     borderColor: '#8d5f00', activeBg: '#8d5f00', activeText: '#fff',
     inactiveBg: '#fff8e1', inactiveText: '#8d5f00',
     timeType: 'vertrek',
   },
   unload: {
-    label: 'Unload', icon: '🚛→📦',
+    label: 'Unload',
     borderColor: '#ad1457', activeBg: '#ad1457', activeText: '#fff',
     inactiveBg: '#fce4ec', inactiveText: '#ad1457',
     timeType: 'aankomst',

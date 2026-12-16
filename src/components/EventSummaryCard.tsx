@@ -4,6 +4,7 @@ import { TripRow } from '../types';
 import { ACTIVITY_META } from '../utils/dayState';
 import { useLang } from '../i18n/LanguageContext';
 import { getActLabel } from '../i18n/translations';
+import ActivityIcon from './ActivityIcon';
 
 interface Props {
   row: TripRow;
@@ -27,7 +28,7 @@ export default function EventSummaryCard({ row, onEdit, isLast }: Props) {
       {/* Activity badge */}
       {meta ? (
         <View style={[styles.badge, { backgroundColor: meta.activeBg }]}>
-          <Text style={styles.badgeIcon}>{meta.icon}</Text>
+          <ActivityIcon act={primary} size={16} />
           <Text style={styles.badgeLabel}>{getActLabel(primary, t)}</Text>
         </View>
       ) : (
@@ -75,7 +76,6 @@ const styles = StyleSheet.create({
     alignItems: 'center', minWidth: 64,
   },
   badgeEmpty: { backgroundColor: '#e0e0e0' },
-  badgeIcon: { fontSize: 16, fontWeight: '700', color: '#fff' },
   badgeLabel: { fontSize: 10, fontWeight: '700', color: '#fff', marginTop: 1 },
   details: { flex: 1, gap: 3 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
