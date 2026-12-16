@@ -52,13 +52,13 @@ export const ACTIVITY_META: Record<string, ActivityMeta> = {
     timeType: 'aankomst',
   },
   load: {
-    label: 'Load', icon: '📥',
+    label: 'Load', icon: '📦→🚛',
     borderColor: '#8d5f00', activeBg: '#8d5f00', activeText: '#fff',
     inactiveBg: '#fff8e1', inactiveText: '#8d5f00',
     timeType: 'vertrek',
   },
   unload: {
-    label: 'Unload', icon: '📤',
+    label: 'Unload', icon: '🚛→📦',
     borderColor: '#ad1457', activeBg: '#ad1457', activeText: '#fff',
     inactiveBg: '#fce4ec', inactiveText: '#ad1457',
     timeType: 'aankomst',
@@ -68,12 +68,13 @@ export const ACTIVITY_META: Record<string, ActivityMeta> = {
 /**
  * Display order for the 2-column activity grid: every row is a pair,
  * opening action on the left, closing action on the right.
+ * Start/stop go last — they are used only once a day.
  */
 export const ACTIVITY_ORDER = [
-  'start',   'stop',
   'couple',  'decouple',
   'pick up', 'drop off',
   'load',    'unload',
+  'start',   'stop',
 ] as const;
 
 /** Activities that usually happen at the previous stop → pre-fill its location */

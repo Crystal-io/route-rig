@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', minWidth: 64,
   },
   badgeEmpty: { backgroundColor: '#e0e0e0' },
-  badgeIcon: { fontSize: 16 },
+  badgeIcon: { fontSize: 16, fontWeight: '700', color: '#fff' },
   badgeLabel: { fontSize: 10, fontWeight: '700', color: '#fff', marginTop: 1 },
   details: { flex: 1, gap: 3 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },

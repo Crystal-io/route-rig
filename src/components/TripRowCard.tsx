@@ -144,7 +144,9 @@ export default function TripRowCard({
               onPress={() => handleActivityToggle(act)}
               activeOpacity={0.7}
             >
-              <Text style={styles.actIcon}>{meta.icon}</Text>
+              <Text style={[styles.actIcon, { color: isSelected ? meta.activeText : meta.inactiveText }]}>
+                {meta.icon}
+              </Text>
               <Text numberOfLines={1} style={[
                 styles.actLabel,
                 { color: isSelected ? meta.activeText : meta.inactiveText },
@@ -278,7 +280,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6, paddingHorizontal: 4, gap: 6,
   },
   actChipMuted: { opacity: 0.45 },
-  actIcon: { fontSize: 15 },
+  actIcon: { fontSize: 15, fontWeight: '700' },
   actLabel: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
   actLabelMuted: {},
 

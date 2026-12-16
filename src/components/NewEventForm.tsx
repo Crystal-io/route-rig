@@ -186,7 +186,11 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
               activeOpacity={0.7}
             >
               {isSelected && <Text style={styles.actCheck}>✓</Text>}
-              <Text style={[styles.actIcon, isSelected && styles.actIconSelected]}>
+              <Text style={[
+                styles.actIcon,
+                { color: isSelected ? meta.activeText : meta.inactiveText },
+                isSelected && styles.actIconSelected,
+              ]}>
                 {meta.icon}
               </Text>
               <Text numberOfLines={1} style={[
@@ -306,7 +310,7 @@ const styles = StyleSheet.create({
   actCheck: {
     fontSize: 12, color: '#fff', fontWeight: '900', marginRight: -2,
   },
-  actIcon: { fontSize: 15 },
+  actIcon: { fontSize: 15, fontWeight: '700' },
   actIconSelected: { fontSize: 16 },
   actLabel: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
   actLabelSelected: { fontWeight: '800', letterSpacing: 0.1 },
