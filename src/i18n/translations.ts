@@ -166,7 +166,6 @@ export const translations = {
     formDoneEditing: '✓ Klaar met bewerken',
     formLastAction: 'Laatste actie',
     formDayDone: 'Dag voltooid ✓',
-    formAddExtra: '+ Extra rij',
   },
 
   en: {
@@ -334,7 +333,6 @@ export const translations = {
     formDoneEditing: '✓ Done editing',
     formLastAction: 'Last action',
     formDayDone: 'Day done ✓',
-    formAddExtra: '+ Extra row',
   },
 } as const;
 

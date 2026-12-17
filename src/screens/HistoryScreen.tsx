@@ -176,6 +176,9 @@ export default function HistoryScreen({ onOpen, refreshTrigger, onSaved }: Props
       const tb = b.aankomsttijd || b.vertrektijd || '';
       return ta.localeCompare(tb);
     });
+    const dayState = computeDayState(localForm.rows);
+    // Stop ends the day — nothing may follow it
+    const canAddEvent = dayState.phase !== 'done';
 
     return (
       <View style={{ flex: 1, backgroundColor: '#f0f4f8' }}>
@@ -186,12 +189,14 @@ export default function HistoryScreen({ onOpen, refreshTrigger, onSaved }: Props
             <Text style={s.detailName} numberOfLines={1}>{localForm.naam}</Text>
           </View>
           <View style={s.detailActions}>
-            <TouchableOpacity
-              onPress={() => setAddingEvent(a => !a)}
-              style={[s.detailActBtn, addingEvent && s.detailActBtnActive]}
-            >
-              <Text style={s.detailActIcon}>➕</Text>
-            </TouchableOpacity>
+            {canAddEvent && (
+              <TouchableOpacity
+                onPress={() => setAddingEvent(a => !a)}
+                style={[s.detailActBtn, addingEvent && s.detailActBtnActive]}
+              >
+                <Text style={s.detailActIcon}>➕</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity onPress={() => handlePdf(localForm)} disabled={busy} style={s.detailActBtn}>
               <Text style={s.detailActIcon}>📄</Text>
             </TouchableOpacity>
@@ -243,9 +248,9 @@ export default function HistoryScreen({ onOpen, refreshTrigger, onSaved }: Props
               />
             );
           })}
-          {addingEvent && (
+          {canAddEvent && addingEvent && (
             <NewEventForm
-              dayState={computeDayState(localForm.rows)}
+              dayState={dayState}
               previousKm={findPreviousKm(localForm.rows, localForm.rows.length)}
               onSave={addEventRow}
             />

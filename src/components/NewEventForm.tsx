@@ -118,6 +118,11 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
       Alert.alert(t.alertSelectActivity);
       return;
     }
+    // The day's first event must be Start — guards against a stale draft, not just the chips
+    if (dayState.phase === 'not_started' && draft.werkzaamheden !== 'start') {
+      Alert.alert(t.alertSelectActivity);
+      return;
+    }
     if (fields.timeType === 'aankomst' && !draft.aankomsttijd) {
       Alert.alert(t.alertFillArrival);
       return;
@@ -154,9 +159,12 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
           const meta = ACTIVITY_META[act];
           const isSelected = draft.werkzaamheden === act;
           const isSuggested = dayState.suggestions.includes(act);
+          // The day's first event must be Start — nothing else can be picked before it
+          const isAllowed = dayState.phase !== 'not_started' || act === 'start';
           return (
             <TouchableOpacity
               key={act}
+              disabled={!isAllowed}
               style={[
                 styles.actChip,
                 { borderColor: meta.borderColor, backgroundColor: meta.inactiveBg },
@@ -170,6 +178,7 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
                   },
                 ],
                 !isSuggested && !isSelected && styles.actChipMuted,
+                !isAllowed && styles.actChipDisabled,
               ]}
               onPress={() => handleActivityToggle(act)}
               activeOpacity={0.7}
@@ -280,6 +289,8 @@ const styles = StyleSheet.create({
   },
   // State 1 — not relevant right now
   actChipMuted: { opacity: 0.35 },
+  // Not allowed yet — the day's first event must be Start
+  actChipDisabled: { opacity: 0.15 },
   // State 2 — suggested: slightly thicker border so it stands out from muted
   actChipSuggested: { borderWidth: 2 },
   // State 3 — selected: white ring border + elevation + ✓ indicator

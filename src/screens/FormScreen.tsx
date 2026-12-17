@@ -151,7 +151,6 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
-  const [addingExtra, setAddingExtra] = useState(false);
 
   const opened = useRef<DagstaatForm | null>(null);  // as it is in storage, nothing to save yet
   const unsaved = useRef<DagstaatForm | null>(null); // latest edit that is not in storage yet
@@ -237,7 +236,6 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
     setForm(f => f ? { ...f, rows, beginstandKm: begin, eindstandKm: eind, updatedAt: new Date().toISOString() } : f);
     // After saving a new event, scroll to top (the event becomes "last action")
     setEditingRowId(null);
-    setAddingExtra(false);
   }
 
   function deleteRow(index: number) {
@@ -370,8 +368,8 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
                   )
                 )}
 
-                {/* New event form — always shown unless day is done */}
-                {dayState.phase !== 'done' || addingExtra ? (
+                {/* New event form — hidden once Stop has ended the day: nothing follows it */}
+                {dayState.phase !== 'done' ? (
                   <NewEventForm
                     // Fresh draft after every saved event, even when the phase stays the same
                     // (e.g. two unloads in a row) — otherwise the row id would be reused
@@ -383,9 +381,6 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
                 ) : (
                   <View style={s.dayDoneBanner}>
                     <Text style={s.dayDoneTxt}>{t.formDayDone}</Text>
-                    <TouchableOpacity onPress={() => setAddingExtra(true)} style={s.customAddBtn}>
-                      <Text style={s.customAddTxt}>{t.formAddExtra}</Text>
-                    </TouchableOpacity>
                   </View>
                 )}
 
@@ -548,10 +543,8 @@ const s = StyleSheet.create({
   historyToggleTxt: { fontSize: 13, color: '#1565C0', fontWeight: '600' },
   historyEmpty: { fontSize: 14, color: '#999', textAlign: 'center', paddingVertical: 20 },
   dayDoneBanner: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    alignItems: 'center',
     backgroundColor: '#e8f5e9', borderRadius: 10, padding: 12, marginBottom: 4,
   },
   dayDoneTxt: { color: '#2e7d32', fontWeight: '700', fontSize: 14 },
-  customAddBtn: { borderWidth: 1, borderColor: '#2e7d32', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
-  customAddTxt: { color: '#2e7d32', fontSize: 13, fontWeight: '600' },
 });
