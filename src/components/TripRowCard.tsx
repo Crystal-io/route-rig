@@ -86,30 +86,7 @@ export default function TripRowCard({
   function handleActivityToggle(act: string) {
     // Simple single-select for clean state machine; tap again to deselect
     const newWerk = primaryAct === act ? '' : act;
-    const newFields = getFieldVisibility(newWerk);
-
-    const updated: TripRow = { ...row, werkzaamheden: newWerk };
-
-    // Migrate time to correct column when switching activity
-    if (newWerk && newFields.timeType !== 'both') {
-      if (newFields.timeType === 'vertrek' && row.aankomsttijd && !row.vertrektijd) {
-        updated.vertrektijd = row.aankomsttijd;
-        updated.aankomsttijd = '';
-      } else if (newFields.timeType === 'aankomst' && row.vertrektijd && !row.aankomsttijd) {
-        updated.aankomsttijd = row.vertrektijd;
-        updated.vertrektijd = '';
-      }
-    }
-    onChange(updated);
-  }
-
-  // Single time value and label based on activity
-  const timeValue = fields.timeType === 'vertrek' ? row.vertrektijd : row.aankomsttijd;
-  const timeLabel = fields.timeType === 'vertrek' ? t.fieldVertrek : t.fieldAankomst;
-
-  function handleTimeChange(v: string) {
-    if (fields.timeType === 'vertrek') set('vertrektijd', v);
-    else set('aankomsttijd', v);
+    onChange({ ...row, werkzaamheden: newWerk });
   }
 
   return (
@@ -166,20 +143,13 @@ export default function TripRowCard({
           </Field>
         </View>
         <View style={styles.timeCol}>
-          {fields.timeType === 'both' ? (
-            <>
-              <Field label={t.fieldAankomst}>
-                <TimePicker value={row.aankomsttijd} onChange={v => set('aankomsttijd', v)} />
-              </Field>
-              <Field label={t.fieldVertrek}>
-                <TimePicker value={row.vertrektijd} onChange={v => set('vertrektijd', v)} />
-              </Field>
-            </>
-          ) : (
-            <Field label={timeLabel}>
-              <TimePicker value={timeValue} onChange={handleTimeChange} />
-            </Field>
-          )}
+          {/* Both always shown, so a wrong activity-time match is still easy to fix */}
+          <Field label={t.fieldAankomst}>
+            <TimePicker value={row.aankomsttijd} onChange={v => set('aankomsttijd', v)} />
+          </Field>
+          <Field label={t.fieldVertrek}>
+            <TimePicker value={row.vertrektijd} onChange={v => set('vertrektijd', v)} />
+          </Field>
         </View>
       </View>
 

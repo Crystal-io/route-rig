@@ -8,10 +8,9 @@ export const translations = {
     tabHistory: 'Geschiedenis',
     tabStats: 'Statistieken',
     tabSettings: 'Instellingen',
-    btnNew: '+ Nieuw',
 
     sectionInfo: '📋 Dagstaat info',
-    sectionTrips: '🚛 Ritten',
+    sectionTrips: '🚛 Acties',
     sectionKm: '⛽ Kilometers & vloeistoffen',
     sectionRemarks: '📝 Opmerkingen',
 
@@ -31,8 +30,7 @@ export const translations = {
     fieldAdBleu: 'Ad Bleu (L)',
     fieldOlie: 'Motor olie (L)',
 
-    fieldOpmerkingen: 'Opmerkingen werknemer',
-    fieldOverige: 'Overige correcties en opmerkingen',
+    fieldOpmerkingen: 'Opmerkingen',
 
     ritLabel: 'Rit',
     fieldPlaatsnaam: 'Plaatsnaam',
@@ -59,10 +57,12 @@ export const translations = {
     alertEmailUnavail: 'Email niet beschikbaar',
     alertEmailUnavailMsg: 'Geen e-mailapp geconfigureerd op dit apparaat.',
 
-    alertDiscardTitle: 'Formulier wissen?',
-    alertDiscardMsg: 'Het huidige formulier wordt leeggemaakt. Doorgaan?',
-    alertDiscardOk: 'Ja, wissen',
     alertDiscardCancel: 'Annuleren',
+
+    mergeDayTitle: 'Dagstaten samenvoegen?',
+    mergeDayMsg: (datum: string) =>
+      `Voor ${datum} bestaat al een dagstaat. De acties worden samengevoegd tot één dagstaat.`,
+    mergeDayOk: 'Samenvoegen',
 
     draftRestored: 'Concept hersteld',
     draftRestoredMsg: 'Uw vorige concept is hersteld.',
@@ -110,7 +110,6 @@ export const translations = {
     actUnload: 'Lossen',
 
     // History detail view
-    historyBack: '← Terug',
     historyDetailNoEvents: 'Geen acties opgeslagen.',
     historyDone: '✓ Klaar',
     weekLabel: 'Week',
@@ -177,10 +176,9 @@ export const translations = {
     tabHistory: 'History',
     tabStats: 'Statistics',
     tabSettings: 'Settings',
-    btnNew: '+ New',
 
     sectionInfo: '📋 Daily log info',
-    sectionTrips: '🚛 Trips',
+    sectionTrips: '🚛 Events',
     sectionKm: '⛽ Mileage & fluids',
     sectionRemarks: '📝 Remarks',
 
@@ -200,8 +198,7 @@ export const translations = {
     fieldAdBleu: 'Ad Blue (L)',
     fieldOlie: 'Engine oil (L)',
 
-    fieldOpmerkingen: 'Employee remarks',
-    fieldOverige: 'Other corrections & remarks',
+    fieldOpmerkingen: 'Remarks',
 
     ritLabel: 'Trip',
     fieldPlaatsnaam: 'Location',
@@ -228,10 +225,12 @@ export const translations = {
     alertEmailUnavail: 'Email not available',
     alertEmailUnavailMsg: 'No email app configured on this device.',
 
-    alertDiscardTitle: 'Clear form?',
-    alertDiscardMsg: 'The current form will be cleared. Continue?',
-    alertDiscardOk: 'Yes, clear',
     alertDiscardCancel: 'Cancel',
+
+    mergeDayTitle: 'Merge daily logs?',
+    mergeDayMsg: (datum: string) =>
+      `There is already a daily log for ${datum}. The events will be merged into one log.`,
+    mergeDayOk: 'Merge',
 
     draftRestored: 'Draft restored',
     draftRestoredMsg: 'Your previous draft has been restored.',
@@ -279,7 +278,6 @@ export const translations = {
     actUnload: 'Unload',
 
     // History detail view
-    historyBack: '← Back',
     historyDetailNoEvents: 'No events saved.',
     historyDone: '✓ Done',
     weekLabel: 'Week',

@@ -78,8 +78,6 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
 
   const fields = getFieldVisibility(draft.werkzaamheden);
   const containerErr = containerNrInvalid(draft.containerNr);
-  const timeValue = fields.timeType === 'vertrek' ? draft.vertrektijd : draft.aankomsttijd;
-  const timeLabel = fields.timeType === 'vertrek' ? t.fieldVertrek : t.fieldAankomst;
 
   function set<K extends keyof TripRow>(key: K, val: TripRow[K]) {
     setDraft(d => {
@@ -95,28 +93,12 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
     });
   }
 
-  function handleTimeChange(v: string) {
-    if (fields.timeType === 'vertrek') set('vertrektijd', v);
-    else set('aankomsttijd', v);
-  }
-
   function handleActivityToggle(act: string) {
     // Activity is required — never deselect, only switch to another
     if (draft.werkzaamheden === act) return;
     const newWerk = act;
-    const newFields = getFieldVisibility(newWerk);
     setDraft(d => {
       const updated = { ...d, werkzaamheden: newWerk };
-      // migrate time to right column
-      if (newWerk && newFields.timeType !== 'both') {
-        if (newFields.timeType === 'vertrek' && d.aankomsttijd && !d.vertrektijd) {
-          updated.vertrektijd = d.aankomsttijd;
-          updated.aankomsttijd = '';
-        } else if (newFields.timeType === 'aankomst' && d.vertrektijd && !d.aankomsttijd) {
-          updated.aankomsttijd = d.vertrektijd;
-          updated.vertrektijd = '';
-        }
-      }
       // pre-fill location from same stop (couple/pick up/load = you're still there)
       if (prefillsLocation(act)) {
         if (!updated.plaatsnaam && dayState.lastLocation) {
@@ -152,12 +134,18 @@ export default function NewEventForm({ dayState, previousKm, onSave }: Props) {
       {/* Header */}
       <Text style={styles.sectionLabel}>{t.newEvent}</Text>
 
-      {/* Time — full-width tap row, label left / value right */}
+      {/* Arrival + Departure — both always shown, full-width tap rows */}
       <TimePicker
-        value={timeValue}
-        onChange={handleTimeChange}
-        required={!timeValue}
-        label={timeLabel}
+        value={draft.aankomsttijd}
+        onChange={v => set('aankomsttijd', v)}
+        required={fields.timeType === 'aankomst' && !draft.aankomsttijd}
+        label={t.fieldAankomst}
+      />
+      <TimePicker
+        value={draft.vertrektijd}
+        onChange={v => set('vertrektijd', v)}
+        required={fields.timeType === 'vertrek' && !draft.vertrektijd}
+        label={t.fieldVertrek}
       />
 
       {/* Activity selector — one pair per row, all always visible */}

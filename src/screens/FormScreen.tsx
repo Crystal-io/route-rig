@@ -6,21 +6,22 @@ import {
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { DagstaatForm, TripRow } from '../types';
-import { saveDagstaat } from '../storage/db';
+import { getAllDagstaten, joinDagstaten, saveDagstaat } from '../storage/db';
 import { saveDraft, loadDraft, clearDraft } from '../storage/draft';
 import { getProfile } from '../storage/profile';
 import { useLang } from '../i18n/LanguageContext';
 import TripRowCard from '../components/TripRowCard';
 import EventSummaryCard from '../components/EventSummaryCard';
 import NewEventForm from '../components/NewEventForm';
-import { computeDayState, findPreviousKm, prefillsContainer, prefillsLocation } from '../utils/dayState';
+import { computeDayState, findPreviousKm } from '../utils/dayState';
+import { extractKmFromRows, hasEvents, joinKentekens, mergeDagstaten, toDateStr } from '../utils/dayForm';
 
 function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
 function todayStr() {
-  return new Date().toISOString().slice(0, 10);
+  return toDateStr(new Date());
 }
 
 function isoWeekNr(d: Date): string {
@@ -35,19 +36,19 @@ function parseDatum(datum: string): Date {
   return isNaN(d.getTime()) ? new Date() : d;
 }
 
-function emptyRow(activity?: string, plaatsnaam?: string, containerNr?: string): TripRow {
+function emptyRow(): TripRow {
   return {
     id: uid(),
-    plaatsnaam: plaatsnaam ?? '',
+    plaatsnaam: '',
     kmStand: '',
     aankomsttijd: '',
     vertrektijd: '',
     dagTotaal: '',
     genotenPauze: '',
     correctieCao: '',
-    containerNr: containerNr ?? '',
+    containerNr: '',
     ritNr: '',
-    werkzaamheden: activity ?? '',
+    werkzaamheden: '',
   };
 }
 
@@ -76,16 +77,47 @@ async function buildEmptyForm(): Promise<DagstaatForm> {
   };
 }
 
-/** Extract first/last valid km from rows for auto-fill */
-function extractKmFromRows(rows: TripRow[]): { begin: string; eind: string } {
-  const valid = rows.filter(r => r.kmStand.trim() !== '');
-  if (valid.length === 0) return { begin: '', eind: '' };
-  return { begin: valid[0].kmStand, eind: valid[valid.length - 1].kmStand };
+/**
+ * The dagstaat the driver is working on: always today's. A day that was saved before is
+ * continued — a day never gets a second dagstaat. An older, still-open day is not resumed
+ * here even if it has no "stop" yet — it stays reachable only from History.
+ */
+async function loadCurrentForm(skipDraft?: boolean) {
+  // Read the saved days first: that also merges old duplicates and updates the draft
+  const saved = await getAllDagstaten().catch(() => [] as DagstaatForm[]);
+  if (skipDraft) await clearDraft();
+  const draft = skipDraft ? null : await loadDraft();
+  const blank = await buildEmptyForm();
+  const draftIsToday = !!draft && draft.datum === blank.datum;
+
+  let form = draftIsToday ? draft : blank;
+  let changed = false; // differs from what is in storage
+  const same = saved.find(d => d.id === form.id);
+  const today = saved.find(d => d.datum === blank.datum);
+  if (same) {
+    if (same.updatedAt > form.updatedAt) form = same; // edited in the history since
+  } else if (today) {
+    form = draftIsToday ? mergeDagstaten(today, form) : today;
+    changed = draftIsToday;
+  }
+
+  // Name or license plate entered in the settings after today's dagstaat was started
+  const naam = blank.naam || form.naam;
+  const kenteken = hasEvents(form) ? joinKentekens(form.kenteken, blank.kenteken) : blank.kenteken;
+  if (naam !== form.naam || kenteken !== form.kenteken) {
+    form = { ...form, naam, kenteken, updatedAt: new Date().toISOString() };
+    changed = true;
+  }
+  return { form, changed, restored: draftIsToday };
 }
+
+// The "draft restored" message is for a fresh start of the app, not for every visit to the tab
+let restoredShown = false;
 
 interface Props {
   initialForm?: DagstaatForm;
   onSaved?: () => void;
+  /** Leave the draft and open today */
   skipDraft?: boolean;
   fromHistory?: boolean;
 }
@@ -119,43 +151,44 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [addingExtra, setAddingExtra] = useState(false);
 
-  const draftPaused = useRef(false);
-  const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const opened = useRef<DagstaatForm | null>(null);  // as it is in storage, nothing to save yet
+  const unsaved = useRef<DagstaatForm | null>(null); // latest edit that is not in storage yet
 
   useEffect(() => {
+    let active = true;
     async function init() {
-      if (initialForm) { draftPaused.current = true; setForm(initialForm); return; }
-      if (skipDraft) {
-        await clearDraft();
-        const f = await buildEmptyForm();
-        draftPaused.current = false; setForm(f); return;
-      }
-      const draft = await loadDraft();
-      if (draft) {
-        Alert.alert(t.draftRestored, t.draftRestoredMsg);
-        draftPaused.current = false; setForm(draft);
-      } else {
-        const f = await buildEmptyForm();
-        draftPaused.current = false; setForm(f);
-      }
+      if (initialForm) { opened.current = initialForm; setForm(initialForm); return; }
+      const current = await loadCurrentForm(skipDraft);
+      if (!active) return;
+      if (current.restored && !restoredShown) Alert.alert(t.draftRestored, t.draftRestoredMsg);
+      restoredShown = true;
+      opened.current = current.changed ? null : current.form;
+      setForm(current.form);
     }
     init();
+    return () => { active = false; };
   }, []);
 
+  function persist() {
+    const f = unsaved.current;
+    if (!f) return;
+    unsaved.current = null;
+    if (!fromHistory) saveDraft(f);
+    // Auto-save to history once at least one event is committed
+    if (hasEvents(f)) saveDagstaat(f).then(() => onSaved?.());
+  }
+
   useEffect(() => {
-    if (!form || draftPaused.current) return;
-    if (draftTimer.current) clearTimeout(draftTimer.current);
-    draftTimer.current = setTimeout(() => {
-      if (!draftPaused.current) {
-        saveDraft(form);
-        // Auto-save to history once at least one event is committed
-        const hasEvents = form.rows.some(r => r.werkzaamheden.trim() !== '');
-        if (hasEvents) { saveDagstaat(form).then(() => onSaved?.()); }
-      }
-    }, 1500);
-    return () => { if (draftTimer.current) clearTimeout(draftTimer.current); };
-  }, [form]);
+    if (!form || form === opened.current) return;
+    unsaved.current = form;
+    const timer = setTimeout(persist, 1500);
+    return () => clearTimeout(timer);
+  }, [form]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Leaving the screen within those 1.5 seconds must not lose the last edit
+  useEffect(() => persist, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   function set<K extends keyof DagstaatForm>(key: K, val: DagstaatForm[K]) {
     setForm(f => f ? { ...f, [key]: val, updatedAt: new Date().toISOString() } : f);
@@ -175,17 +208,26 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
     } : f);
   }
 
-  function addEvent(activity?: string) {
+  async function changeDate(date: Date) {
     if (!form) return;
-    const dayState = computeDayState(form.rows);
-    const lastRow = form.rows[form.rows.length - 1];
-    const presetLocation =
-      activity && prefillsLocation(activity) && lastRow?.plaatsnaam
-        ? lastRow.plaatsnaam
-        : undefined;
-    const presetContainer =
-      activity && prefillsContainer(activity) ? dayState.activeContainerNr : undefined;
-    set('rows', [...form.rows, emptyRow(activity, presetLocation, presetContainer)]);
+    const datum = toDateStr(date);
+    if (datum === form.datum) return; // also when the picker was cancelled
+    const moved = { ...form, datum, weekNr: isoWeekNr(date), updatedAt: new Date().toISOString() };
+    const saved = await getAllDagstaten().catch(() => [] as DagstaatForm[]);
+    const day = saved.find(d => d.datum === datum && d.id !== form.id);
+    if (!day) { setForm(moved); return; }
+
+    // That day already has a dagstaat → continue in it
+    const join = async () => {
+      unsaved.current = null; // part of the merged day from here on
+      try { setForm(await joinDagstaten(day, moved)); }
+      catch (e: any) { unsaved.current = form; Alert.alert(t.alertError, e.message); }
+    };
+    if (!hasEvents(form)) { join(); return; }
+    Alert.alert(t.mergeDayTitle, t.mergeDayMsg(datum.split('-').reverse().join('-')), [
+      { text: t.alertDiscardCancel, style: 'cancel' },
+      { text: t.mergeDayOk, onPress: join },
+    ]);
   }
 
   function addEventRow(row: TripRow) {
@@ -195,6 +237,7 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
     setForm(f => f ? { ...f, rows, beginstandKm: begin, eindstandKm: eind, updatedAt: new Date().toISOString() } : f);
     // After saving a new event, scroll to top (the event becomes "last action")
     setEditingRowId(null);
+    setAddingExtra(false);
   }
 
   function deleteRow(index: number) {
@@ -238,7 +281,7 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
               display={Platform.OS === 'ios' ? 'spinner' : 'default'}
               onChange={(_, date) => {
                 setShowDatePicker(false);
-                if (date) { set('datum', date.toISOString().slice(0, 10)); set('weekNr', isoWeekNr(date)); }
+                if (date) changeDate(date);
               }}
             />
           )}
@@ -328,7 +371,7 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
                 )}
 
                 {/* New event form — always shown unless day is done */}
-                {dayState.phase !== 'done' ? (
+                {dayState.phase !== 'done' || addingExtra ? (
                   <NewEventForm
                     // Fresh draft after every saved event, even when the phase stays the same
                     // (e.g. two unloads in a row) — otherwise the row id would be reused
@@ -340,7 +383,7 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
                 ) : (
                   <View style={s.dayDoneBanner}>
                     <Text style={s.dayDoneTxt}>{t.formDayDone}</Text>
-                    <TouchableOpacity onPress={() => addEvent()} style={s.customAddBtn}>
+                    <TouchableOpacity onPress={() => setAddingExtra(true)} style={s.customAddBtn}>
                       <Text style={s.customAddTxt}>{t.formAddExtra}</Text>
                     </TouchableOpacity>
                   </View>
@@ -435,7 +478,6 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
         <View style={s.section}>
           <Text style={s.sectionTitle}>{t.sectionRemarks}</Text>
           <LabeledInput label={t.fieldOpmerkingen} value={form.opmerkingen} onChange={v => set('opmerkingen', v)} multiline />
-          <LabeledInput label={t.fieldOverige} value={form.overigeOpmerkingen} onChange={v => set('overigeOpmerkingen', v)} multiline />
         </View>
 
       </ScrollView>

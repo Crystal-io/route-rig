@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Alert, StatusBar } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, StatusBar } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Updates from 'expo-updates';
 import { DagstaatForm } from './src/types';
 import { LanguageProvider, useLang } from './src/i18n/LanguageContext';
-import { clearDraft } from './src/storage/draft';
 import FormScreen from './src/screens/FormScreen';
 import HistoryScreen from './src/screens/HistoryScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
@@ -81,25 +80,16 @@ function AppInner() {
     setTab('new');
   }
 
-  function handleNewForm() {
-    Alert.alert(
-      t.alertDiscardTitle,
-      t.alertDiscardMsg,
-      [
-        { text: t.alertDiscardCancel, style: 'cancel' },
-        {
-          text: t.alertDiscardOk,
-          onPress: async () => {
-            await clearDraft();
-            setEditForm(undefined);
-            setSkipDraft(true);
-            setFromHistory(false);
-            setFormKey('new-' + Date.now());
-            setTab('new');
-          },
-        },
-      ]
-    );
+  function openNewTab() {
+    // Back to the current day: a dagstaat opened from the history, or a one-time "+ New",
+    // must not be repeated on every visit to this tab
+    if (tab !== 'new' || fromHistory) {
+      setEditForm(undefined);
+      setSkipDraft(false);
+      setFromHistory(false);
+      setFormKey('day-' + Date.now());
+    }
+    setTab('new');
   }
 
   function handleSaved() {
@@ -119,11 +109,6 @@ function AppInner() {
         </View>
         <View style={st.topRight}>
           <LangToggle />
-          {tab === 'new' && (
-            <TouchableOpacity onPress={handleNewForm} style={st.newBtn}>
-              <Text style={st.newBtnTxt}>{t.btnNew}</Text>
-            </TouchableOpacity>
-          )}
         </View>
       </View>
 
@@ -139,7 +124,7 @@ function AppInner() {
           />
         )}
         {tab === 'history' && (
-          <HistoryScreen onOpen={openFromHistory} refreshTrigger={historyTrigger} />
+          <HistoryScreen onOpen={openFromHistory} refreshTrigger={historyTrigger} onSaved={handleSaved} />
         )}
         {tab === 'stats' && (
           <StatisticsScreen refreshTrigger={historyTrigger} />
@@ -149,7 +134,7 @@ function AppInner() {
 
       {/* Bottom tabs */}
       <View style={st.tabbar}>
-        <TouchableOpacity style={[st.tab, tab === 'new' && st.tabActive]} onPress={() => setTab('new')}>
+        <TouchableOpacity style={[st.tab, tab === 'new' && st.tabActive]} onPress={openNewTab}>
           <Text style={st.tabIcon}>📝</Text>
           <Text style={[st.tabLabel, tab === 'new' && st.tabLabelActive]}>{t.tabNew}</Text>
         </TouchableOpacity>
@@ -199,11 +184,6 @@ const st = StyleSheet.create({
   langActive: { color: '#fff', fontWeight: '800', fontSize: 13 },
   langInactive: { color: 'rgba(255,255,255,0.45)', fontWeight: '600', fontSize: 13 },
   langDivider: { width: 1, height: 14, backgroundColor: 'rgba(255,255,255,0.3)' },
-  newBtn: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6,
-  },
-  newBtnTxt: { color: '#fff', fontWeight: '600', fontSize: 13 },
   content: { flex: 1 },
   tabbar: {
     flexDirection: 'row', backgroundColor: '#fff',

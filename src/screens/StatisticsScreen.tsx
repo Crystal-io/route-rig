@@ -111,14 +111,15 @@ function computeKm(f: DagstaatForm): number {
   return e > b ? Math.round(e - b) : 0;
 }
 
+// A day can have more than one stop (two shifts) → add them up
+function stopRows(f: DagstaatForm) { return f.rows.filter(r => r.werkzaamheden === 'stop'); }
+
 function computeHours(f: DagstaatForm): number {
-  const stop = f.rows.find(r => r.werkzaamheden === 'stop');
-  return stop ? Math.round(parseHHMM(stop.dagTotaal) * 10) / 10 : 0;
+  return Math.round(stopRows(f).reduce((s, r) => s + parseHHMM(r.dagTotaal), 0) * 10) / 10;
 }
 
 function computePauzeMin(f: DagstaatForm): number {
-  const stop = f.rows.find(r => r.werkzaamheden === 'stop');
-  return stop ? (parseInt(stop.genotenPauze || '0', 10) || 0) : 0;
+  return stopRows(f).reduce((s, r) => s + (parseInt(r.genotenPauze || '0', 10) || 0), 0);
 }
 
 function computeDiesel(f: DagstaatForm): number {

@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, StyleSheet, Alert,
-  RefreshControl, TextInput, ActivityIndicator, ScrollView,
+  RefreshControl, TextInput, ActivityIndicator, ScrollView, BackHandler,
 } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -12,14 +12,18 @@ import { getAllDagstaten, deleteDagstaat, saveDagstaat } from '../storage/db';
 import { getProfile } from '../storage/profile';
 import { buildPdfHtml } from '../pdf/template';
 import { useLang } from '../i18n/LanguageContext';
-import { findPreviousKm } from '../utils/dayState';
+import { computeDayState, findPreviousKm } from '../utils/dayState';
+import { extractKmFromRows } from '../utils/dayForm';
 import EventSummaryCard from '../components/EventSummaryCard';
 import TripRowCard from '../components/TripRowCard';
+import NewEventForm from '../components/NewEventForm';
 
 interface Props {
   /** Called only when user explicitly taps "Volledig bewerken" */
   onOpen?: (form: DagstaatForm) => void;
   refreshTrigger?: number;
+  /** Called after an event is added to a day's card from this screen */
+  onSaved?: () => void;
 }
 
 function formatDate(iso: string) {
@@ -35,7 +39,7 @@ async function deletePdf(uri: string) {
   try { await FileSystem.deleteAsync(uri, { idempotent: true }); } catch {}
 }
 
-export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
+export default function HistoryScreen({ onOpen, refreshTrigger, onSaved }: Props) {
   const { t } = useLang();
   const [items, setItems] = useState<DagstaatForm[]>([]);
   const [loading, setLoading] = useState(false);
@@ -46,6 +50,7 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
   const [selectedItem, setSelectedItem] = useState<DagstaatForm | null>(null);
   const [localForm, setLocalForm] = useState<DagstaatForm | null>(null);
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
+  const [addingEvent, setAddingEvent] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -54,6 +59,16 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
   }, []);
 
   useEffect(() => { load(); }, [load, refreshTrigger]);
+
+  // Android hardware/gesture back closes the day's card instead of leaving the screen
+  useEffect(() => {
+    if (!selectedItem) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSelectedItem(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [selectedItem]);
 
   // ── PDF / Email helpers ────────────────────────────────────────────────────
   async function generatePdf(item: DagstaatForm): Promise<string> {
@@ -112,6 +127,7 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
     setSelectedItem(item);
     setLocalForm(item);
     setEditingRowId(null);
+    setAddingEvent(false);
   }
 
   function updateRow(idx: number, row: TripRow) {
@@ -123,6 +139,21 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
     // Persist immediately
     saveDagstaat(updated).then(() => {
       setItems(prev => prev.map(i => i.id === updated.id ? updated : i));
+    });
+  }
+
+  function addEventRow(row: TripRow) {
+    if (!localForm) return;
+    const rows = [...localForm.rows, row];
+    const { begin, eind } = extractKmFromRows(rows);
+    const updated = {
+      ...localForm, rows, beginstandKm: begin, eindstandKm: eind, updatedAt: new Date().toISOString(),
+    };
+    setLocalForm(updated);
+    setAddingEvent(false);
+    saveDagstaat(updated).then(() => {
+      setItems(prev => prev.map(i => i.id === updated.id ? updated : i));
+      onSaved?.();
     });
   }
 
@@ -148,16 +179,19 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
 
     return (
       <View style={{ flex: 1, backgroundColor: '#f0f4f8' }}>
-        {/* Header */}
+        {/* Header — no in-app back button: Android's own back gesture/button closes this card */}
         <View style={s.detailHeader}>
-          <TouchableOpacity style={s.backBtn} onPress={() => setSelectedItem(null)}>
-            <Text style={s.backTxt}>{t.historyBack}</Text>
-          </TouchableOpacity>
           <View style={s.detailMeta}>
             <Text style={s.detailDate}>{formatDate(localForm.datum)}</Text>
             <Text style={s.detailName} numberOfLines={1}>{localForm.naam}</Text>
           </View>
           <View style={s.detailActions}>
+            <TouchableOpacity
+              onPress={() => setAddingEvent(a => !a)}
+              style={[s.detailActBtn, addingEvent && s.detailActBtnActive]}
+            >
+              <Text style={s.detailActIcon}>➕</Text>
+            </TouchableOpacity>
             <TouchableOpacity onPress={() => handlePdf(localForm)} disabled={busy} style={s.detailActBtn}>
               <Text style={s.detailActIcon}>📄</Text>
             </TouchableOpacity>
@@ -209,6 +243,13 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
               />
             );
           })}
+          {addingEvent && (
+            <NewEventForm
+              dayState={computeDayState(localForm.rows)}
+              previousKm={findPreviousKm(localForm.rows, localForm.rows.length)}
+              onSave={addEventRow}
+            />
+          )}
         </ScrollView>
       </View>
     );
@@ -267,7 +308,7 @@ export default function HistoryScreen({ onOpen, refreshTrigger }: Props) {
                 <Text style={s.cardDate}>📅 {formatDate(item.datum)}</Text>
                 <Text style={s.cardName}>{item.naam || '—'}</Text>
                 <Text style={s.cardSub}>
-                  {item.kenteken}  •  {t.weekLabel} {item.weekNr}  •  {item.rows.length} {t.historyRitten}
+                  {item.kenteken}  •  {t.weekLabel} {item.weekNr}  •  {item.rows.filter(r => r.werkzaamheden).length} {t.historyRitten}
                 </Text>
                 {km ? <Text style={s.cardKm}>🛣 {km} {t.historyKmGereden}</Text> : null}
               </TouchableOpacity>
@@ -343,13 +384,12 @@ const s = StyleSheet.create({
     backgroundColor: '#fff', paddingHorizontal: 14, paddingVertical: 10,
     borderBottomWidth: 1, borderBottomColor: '#e0e0e0', gap: 10,
   },
-  backBtn: { paddingVertical: 4, paddingRight: 4 },
-  backTxt: { fontSize: 14, color: '#1565C0', fontWeight: '600' },
   detailMeta: { flex: 1 },
   detailDate: { fontSize: 11, color: '#888' },
   detailName: { fontSize: 15, fontWeight: '700', color: '#1a1a1a' },
   detailActions: { flexDirection: 'row', gap: 4 },
-  detailActBtn: { padding: 6 },
+  detailActBtn: { padding: 6, borderRadius: 8 },
+  detailActBtnActive: { backgroundColor: '#e3f2fd' },
   detailActIcon: { fontSize: 20 },
   detailContent: { padding: 14, paddingBottom: 40 },
   detailEmpty: { fontSize: 14, color: '#999', textAlign: 'center', paddingVertical: 40 },

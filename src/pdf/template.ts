@@ -5,6 +5,10 @@ function escHtml(s: string | undefined | null): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+function escLines(s: string | undefined | null): string {
+  return escHtml(s).replace(/\n/g, '<br/>');
+}
+
 function totaalKm(form: DagstaatForm): string {
   const begin = parseFloat(form.beginstandKm) || 0;
   const eind = parseFloat(form.eindstandKm) || 0;
@@ -102,7 +106,7 @@ export function buildPdfHtml(form: DagstaatForm): string {
 </div>
 
 <div class="footer-grid">
-  <div class="cell"><span class="label">Opmerkingen werknemer:</span><br/>${escHtml(form.opmerkingen)}</div>
+  <div class="cell"><span class="label">Opmerkingen werknemer:</span><br/>${escLines(form.opmerkingen)}</div>
   <div class="cell"><span class="label">Handtekening werknemer:</span><br/><br/><br/></div>
 </div>
 
@@ -113,7 +117,7 @@ export function buildPdfHtml(form: DagstaatForm): string {
 
 <div class="remarks">
   <span class="label">Overige correcties en opmerkingen:</span><br/>
-  ${escHtml(form.overigeOpmerkingen)}
+  ${escLines(form.overigeOpmerkingen)}
 </div>
 
 <div class="sig-row">
