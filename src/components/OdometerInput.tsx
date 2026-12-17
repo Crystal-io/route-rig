@@ -1,5 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import { useLang } from '../i18n/LanguageContext';
+import { T } from '../i18n/translations';
 
 interface Props {
   value: string;
@@ -14,20 +16,21 @@ type DeltaState =
   | { kind: 'error'; msg: string }
   | { kind: 'none' };
 
-function calcDelta(value: string, prev: string | undefined): DeltaState {
+function calcDelta(value: string, prev: string | undefined, t: T): DeltaState {
   if (!prev || !value) return { kind: 'none' };
   const n = parseInt(value, 10);
   const p = parseInt(prev, 10);
   if (isNaN(n) || isNaN(p)) return { kind: 'none' };
   const diff = n - p;
-  if (diff < 0) return { kind: 'error', msg: `${diff} km — must be higher` };
-  if (diff > MAX_JUMP) return { kind: 'error', msg: `+${diff} km — max jump is ${MAX_JUMP}` };
+  if (diff < 0) return { kind: 'error', msg: t.odometerTooLow(diff) };
+  if (diff > MAX_JUMP) return { kind: 'error', msg: t.odometerTooHigh(diff, MAX_JUMP) };
   return { kind: 'ok', km: diff };
 }
 
 export default function OdometerInput({ value, onChange, previousValue }: Props) {
+  const { t } = useLang();
   const inputRef = useRef<TextInput>(null);
-  const delta = calcDelta(value, previousValue);
+  const delta = calcDelta(value, previousValue, t);
 
   // Track whether the user has manually edited this field.
   // If not, keep it in sync with previousValue (e.g. previousValue arrives
@@ -59,7 +62,7 @@ export default function OdometerInput({ value, onChange, previousValue }: Props)
       {/* Previous value label */}
       {previousValue ? (
         <Text style={styles.prevLabel} selectable>
-          Prev: {previousValue}
+          {t.odometerPrev(previousValue)}
         </Text>
       ) : null}
 
@@ -91,7 +94,7 @@ export default function OdometerInput({ value, onChange, previousValue }: Props)
       )}
       {delta.kind === 'ok' && delta.km === 0 && (
         <View style={styles.badgeNeutral}>
-          <Text style={styles.badgeNeutralTxt}>= same as previous</Text>
+          <Text style={styles.badgeNeutralTxt}>{t.odometerSame}</Text>
         </View>
       )}
       {delta.kind === 'error' && (

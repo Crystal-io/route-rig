@@ -7,6 +7,7 @@ import { DagstaatForm } from '../types';
 import { getAllDagstaten } from '../storage/db';
 import { useLang } from '../i18n/LanguageContext';
 import { getActLabel } from '../i18n/translations';
+import { toDateStr } from '../utils/dayForm';
 import ActivityIcon from '../components/ActivityIcon';
 
 const { width: SW } = Dimensions.get('window');
@@ -14,12 +15,23 @@ const { width: SW } = Dimensions.get('window');
 type Period = 'dag' | 'week' | 'maand' | '3m';
 
 // ── Pure date + data utilities ─────────────────────────────────────────────────
-function todayStr(): string { return new Date().toISOString().slice(0, 10); }
+//
+// All of these work with "YYYY-MM-DD" strings on the driver's own calendar date.
+// Never `new Date(dateStr)` to parse one, and never `.toISOString()` to produce one:
+// both go through UTC, which — for a driver ahead of UTC (NL/BE) — shows "yesterday"
+// as "today" for the first hour or two after local midnight. Use parseDateStr /
+// toDateStr instead, same as the rest of the app (see utils/dayForm.ts).
+function todayStr(): string { return toDateStr(new Date()); }
+
+function parseDateStr(s: string): Date {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
 
 function addDays(dateStr: string, n: number): string {
-  const d = new Date(dateStr);
+  const d = parseDateStr(dateStr);
   d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
+  return toDateStr(d);
 }
 
 function isoToDateStr(iso: string): string { return iso.slice(0, 10); }
@@ -32,29 +44,29 @@ function isoWeekNum(d: Date): number {
 }
 
 function getWeekRange(anchor: string): { start: string; end: string; weekNr: number } {
-  const d = new Date(anchor);
+  const d = parseDateStr(anchor);
   const dow = d.getDay();
   const mon = new Date(d); mon.setDate(d.getDate() + (dow === 0 ? -6 : 1 - dow));
   const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
   return {
-    start: mon.toISOString().slice(0, 10),
-    end: sun.toISOString().slice(0, 10),
+    start: toDateStr(mon),
+    end: toDateStr(sun),
     weekNr: isoWeekNum(mon),
   };
 }
 
 function getMonthRange(anchor: string): { start: string; end: string } {
-  const d = new Date(anchor);
+  const d = parseDateStr(anchor);
   return {
-    start: new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10),
-    end:   new Date(d.getFullYear(), d.getMonth() + 1, 0).toISOString().slice(0, 10),
+    start: toDateStr(new Date(d.getFullYear(), d.getMonth(), 1)),
+    end:   toDateStr(new Date(d.getFullYear(), d.getMonth() + 1, 0)),
   };
 }
 
 function get3MonthRange(anchor: string): { start: string; end: string } {
-  const d = new Date(anchor);
+  const d = parseDateStr(anchor);
   return {
-    start: new Date(d.getFullYear(), d.getMonth() - 2, 1).toISOString().slice(0, 10),
+    start: toDateStr(new Date(d.getFullYear(), d.getMonth() - 2, 1)),
     end: getMonthRange(anchor).end,
   };
 }
@@ -62,14 +74,14 @@ function get3MonthRange(anchor: string): { start: string; end: string } {
 function getWeeksInMonth(anchor: string): { start: string; end: string; weekNr: number }[] {
   const { start: mStart, end: mEnd } = getMonthRange(anchor);
   const result: { start: string; end: string; weekNr: number }[] = [];
-  const first = new Date(mStart);
+  const first = parseDateStr(mStart);
   const dow = first.getDay();
   first.setDate(first.getDate() + (dow === 0 ? -6 : 1 - dow));
   let cur = first;
   while (true) {
-    const ws = cur.toISOString().slice(0, 10);
+    const ws = toDateStr(cur);
     const we = new Date(cur); we.setDate(cur.getDate() + 6);
-    const weStr = we.toISOString().slice(0, 10);
+    const weStr = toDateStr(we);
     if (ws > mEnd) break;
     result.push({
       start: ws < mStart ? mStart : ws,
@@ -84,9 +96,9 @@ function getWeeksInMonth(anchor: string): { start: string; end: string; weekNr: 
 function navigateAnchor(period: Period, anchor: string, dir: -1 | 1): string {
   if (period === 'dag')   return addDays(anchor, dir);
   if (period === 'week')  return addDays(anchor, dir * 7);
-  const d = new Date(anchor);
+  const d = parseDateStr(anchor);
   const months = period === 'maand' ? 1 : 3;
-  return new Date(d.getFullYear(), d.getMonth() + dir * months, 1).toISOString().slice(0, 10);
+  return toDateStr(new Date(d.getFullYear(), d.getMonth() + dir * months, 1));
 }
 
 function isAtCurrentPeriod(period: Period, anchor: string): boolean {
@@ -328,29 +340,29 @@ export default function StatisticsScreen({ refreshTrigger }: Props) {
   const months  = t.monthNamesShort as unknown as string[];
   const dowLbls = t.dowLabels       as unknown as string[];
 
-  function dowLbl(dateStr: string) { return dowLbls[new Date(dateStr).getDay()] ?? '?'; }
+  function dowLbl(dateStr: string) { return dowLbls[parseDateStr(dateStr).getDay()] ?? '?'; }
 
   function navLabel(p: Period, anchor: string): { main: string; sub: string } {
     if (p === 'dag') {
       if (anchor >= todayStr()) return { main: t.statsNavToday, sub: '' };
-      const d = new Date(anchor);
+      const d = parseDateStr(anchor);
       return { main: `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`, sub: '' };
     }
     if (p === 'week') {
       const { start, end, weekNr } = getWeekRange(anchor);
-      const ds = new Date(start), de = new Date(end);
+      const ds = parseDateStr(start), de = parseDateStr(end);
       const sub = ds.getMonth() === de.getMonth()
         ? `${ds.getDate()}–${de.getDate()} ${months[de.getMonth()]}`
         : `${ds.getDate()} ${months[ds.getMonth()]}–${de.getDate()} ${months[de.getMonth()]}`;
       return { main: `${t.weekLabel} ${weekNr}`, sub };
     }
     if (p === 'maand') {
-      const d = new Date(anchor);
+      const d = parseDateStr(anchor);
       const name = months[d.getMonth()];
       return { main: name.charAt(0).toUpperCase() + name.slice(1), sub: String(d.getFullYear()) };
     }
     const { start } = get3MonthRange(anchor);
-    const ds = new Date(start), de = new Date(anchor);
+    const ds = parseDateStr(start), de = parseDateStr(anchor);
     return { main: `${months[ds.getMonth()]}–${months[de.getMonth()]}`, sub: String(de.getFullYear()) };
   }
 
@@ -399,7 +411,8 @@ export default function StatisticsScreen({ refreshTrigger }: Props) {
     if (period === 'dag') {
       const df = forms.filter(f => isoToDateStr(f.datum) === selectedDate);
       const isToday = selectedDate >= todayStr();
-      const lbl = isToday ? t.statsNavToday : `${new Date(selectedDate).getDate()} ${months[new Date(selectedDate).getMonth()]}`;
+      const selDate = parseDateStr(selectedDate);
+      const lbl = isToday ? t.statsNavToday : `${selDate.getDate()} ${months[selDate.getMonth()]}`;
       const km      = df.reduce((s, f) => s + computeKm(f), 0);
       const hours   = Math.round(df.reduce((s, f) => s + computeHours(f), 0) * 10) / 10;
       const diesel  = Math.round(df.reduce((s, f) => s + computeDiesel(f), 0) * 10) / 10;
@@ -443,10 +456,10 @@ export default function StatisticsScreen({ refreshTrigger }: Props) {
     // 3m — 3 monthly bars
     const { start: qStart, end: qEnd } = get3MonthRange(selectedDate);
     const qForms = forms.filter(f => { const d = isoToDateStr(f.datum); return d >= qStart && d <= qEnd; });
-    const d = new Date(selectedDate);
+    const d = parseDateStr(selectedDate);
     const monthBars = [0, 1, 2].map(i => {
       const md = new Date(d.getFullYear(), d.getMonth() - 2 + i, 1);
-      const { start, end } = getMonthRange(md.toISOString().slice(0, 10));
+      const { start, end } = getMonthRange(toDateStr(md));
       const lbl = months[md.getMonth()].charAt(0).toUpperCase() + months[md.getMonth()].slice(1);
       return rangeSlot(start, end, lbl);
     });
@@ -479,7 +492,7 @@ export default function StatisticsScreen({ refreshTrigger }: Props) {
 
   const handleDatePickerChange = useCallback((_: unknown, date?: Date) => {
     setShowDatePicker(false);
-    if (date) setSelectedDate(date.toISOString().slice(0, 10));
+    if (date) setSelectedDate(toDateStr(date));
   }, []);
 
   if (forms.length === 0) {
@@ -529,7 +542,7 @@ export default function StatisticsScreen({ refreshTrigger }: Props) {
 
       {showDatePicker && (
         <DateTimePicker
-          value={new Date(selectedDate)}
+          value={parseDateStr(selectedDate)}
           mode="date"
           display={Platform.OS === 'ios' ? 'spinner' : 'default'}
           maximumDate={new Date()}
@@ -544,7 +557,7 @@ export default function StatisticsScreen({ refreshTrigger }: Props) {
       </View>
       <View style={main.cards}>
         <StatCard icon="📋" value={String(summary.trips)} unit={t.historyRitten} label={t.statsDagstaten} color="#e65100" />
-        <StatCard icon="⛽" value={fmt(summary.totalDiesel)} unit="L" label="Diesel" color="#6a1b9a" />
+        <StatCard icon="⛽" value={fmt(summary.totalDiesel)} unit="L" label={t.statsDieselLabel} color="#6a1b9a" />
       </View>
 
       {/* KM chart */}

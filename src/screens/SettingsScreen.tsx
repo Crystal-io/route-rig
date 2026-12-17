@@ -38,7 +38,7 @@ export default function SettingsScreen() {
             <TextInput
               value={profile.naam}
               onChangeText={v => set('naam', v)}
-              placeholder="Voornaam Achternaam"
+              placeholder={t.settingsNaamPlaceholder}
               autoCapitalize="words"
               style={s.input}
             />

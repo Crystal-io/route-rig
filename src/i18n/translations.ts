@@ -166,6 +166,31 @@ export const translations = {
     formDoneEditing: '✓ Klaar met bewerken',
     formLastAction: 'Laatste actie',
     formDayDone: 'Dag voltooid ✓',
+    formHistoryToggle: (n: number) => `Geschiedenis (${n})`,
+    sectionKmHint: 'km: automatisch uit acties',
+
+    // Break picker
+    breakNone: 'Geen pauze',
+    breakCustomPlaceholder: 'Eigen minuten',
+
+    // Odometer input
+    odometerPrev: (km: string) => `Vorige: ${km}`,
+    odometerSame: '= gelijk aan vorige',
+    odometerTooLow: (diff: number) => `${diff} km — moet hoger zijn`,
+    odometerTooHigh: (diff: number, max: number) => `+${diff} km — max sprong is ${max}`,
+
+    // History list card actions
+    actionMail: 'Mail',
+
+    // Settings — name placeholder
+    settingsNaamPlaceholder: 'Voornaam Achternaam',
+
+    // Statistics — diesel stat card label
+    statsDieselLabel: 'Diesel',
+
+    // Day-rule guard when editing a past event
+    alertStartFirstOnly: 'Start kan alleen de eerste actie van de dag zijn',
+    alertStopLastOnly: 'Stop kan alleen de laatste actie van de dag zijn',
   },
 
   en: {
@@ -333,6 +358,31 @@ export const translations = {
     formDoneEditing: '✓ Done editing',
     formLastAction: 'Last action',
     formDayDone: 'Day done ✓',
+    formHistoryToggle: (n: number) => `History (${n})`,
+    sectionKmHint: 'km: auto from events',
+
+    // Break picker
+    breakNone: 'No break',
+    breakCustomPlaceholder: 'Custom minutes',
+
+    // Odometer input
+    odometerPrev: (km: string) => `Prev: ${km}`,
+    odometerSame: '= same as previous',
+    odometerTooLow: (diff: number) => `${diff} km — must be higher`,
+    odometerTooHigh: (diff: number, max: number) => `+${diff} km — max jump is ${max}`,
+
+    // History list card actions
+    actionMail: 'Mail',
+
+    // Settings — name placeholder
+    settingsNaamPlaceholder: 'First name Last name',
+
+    // Statistics — diesel stat card label
+    statsDieselLabel: 'Diesel',
+
+    // Day-rule guard when editing a past event
+    alertStartFirstOnly: 'Start can only be the day\'s first event',
+    alertStopLastOnly: 'Stop can only be the day\'s last event',
   },
 } as const;
 

@@ -312,6 +312,8 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
                           onChange={r => updateRow(idx, r)}
                           onDelete={() => { deleteRow(idx); setEditingRowId(null); }}
                           canDelete={savedRows.length > 1}
+                          isFirstEvent={sortIdx === 0}
+                          isLastEvent={sortIdx === sorted.length - 1}
                         />
                         <TouchableOpacity style={s.doneEditBtn} onPress={() => setEditingRowId(null)}>
                           <Text style={s.doneEditTxt}>{t.formDoneEditing}</Text>
@@ -348,6 +350,8 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
                         onChange={r => { updateRow(form.rows.indexOf(lastRow), r); }}
                         onDelete={() => { deleteRow(form.rows.indexOf(lastRow)); setEditingRowId(null); }}
                         canDelete={savedRows.length > 1}
+                        isFirstEvent={historyRows.length === 0}
+                        isLastEvent
                       />
                       <TouchableOpacity
                         style={s.doneEditBtn}
@@ -391,7 +395,7 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
                     onPress={() => setShowHistory(h => !h)}
                   >
                     <Text style={s.historyToggleTxt}>
-                      {showHistory ? '▲' : '▼'} Geschiedenis ({historyRows.length})
+                      {showHistory ? '▲' : '▼'} {t.formHistoryToggle(historyRows.length)}
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -407,9 +411,11 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
                         onChange={r => updateRow(idx, r)}
                         onDelete={() => { deleteRow(idx); setEditingRowId(null); }}
                         canDelete={savedRows.length > 1}
+                        isFirstEvent={row === historyRows[0]}
+                        isLastEvent={false}
                       />
                       <TouchableOpacity style={s.doneEditBtn} onPress={() => setEditingRowId(null)}>
-                        <Text style={s.doneEditTxt}>✓ Klaar met bewerken</Text>
+                        <Text style={s.doneEditTxt}>{t.formDoneEditing}</Text>
                       </TouchableOpacity>
                     </View>
                   ) : (
@@ -429,7 +435,7 @@ export default function FormScreen({ initialForm, onSaved, skipDraft, fromHistor
         <View style={s.section}>
           <View style={s.sectionHeader}>
             <Text style={s.sectionTitle}>{t.sectionKm}</Text>
-            <Text style={s.sectionHint}>km: auto from trips</Text>
+            <Text style={s.sectionHint}>{t.sectionKmHint}</Text>
           </View>
 
           <View style={s.row2}>

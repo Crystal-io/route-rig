@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
 import { TripRow } from '../types';
 import { useLang } from '../i18n/LanguageContext';
 import { getActLabel } from '../i18n/translations';
@@ -48,6 +48,10 @@ interface Props {
   canDelete: boolean;
   /** Activities to visually highlight as "most likely next" — does NOT restrict choice */
   suggestedActivities?: string[];
+  /** Is this the day's chronologically first saved event? Only it may be "start". Default true (no restriction). */
+  isFirstEvent?: boolean;
+  /** Is this the day's chronologically last saved event? Only it may be "stop". Default true (no restriction). */
+  isLastEvent?: boolean;
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -61,6 +65,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 export default function TripRowCard({
   row, index, previousKm, onChange, onDelete, canDelete, suggestedActivities = [],
+  isFirstEvent = true, isLastEvent = true,
 }: Props) {
   const { t } = useLang();
   const fields = getFieldVisibility(row.werkzaamheden);
@@ -83,10 +88,21 @@ export default function TripRowCard({
     onChange(updated);
   }
 
+  function activityDisallowed(act: string): boolean {
+    // Start/Stop keep their place in the day even when correcting an older event
+    if (act === 'start' && !isFirstEvent) return true;
+    if (act === 'stop' && !isLastEvent) return true;
+    return false;
+  }
+
   function handleActivityToggle(act: string) {
-    // Simple single-select for clean state machine; tap again to deselect
-    const newWerk = primaryAct === act ? '' : act;
-    onChange({ ...row, werkzaamheden: newWerk });
+    if (activityDisallowed(act)) {
+      Alert.alert(act === 'start' ? t.alertStartFirstOnly : t.alertStopLastOnly);
+      return;
+    }
+    // Activity is required — never deselect, only switch to another (consistent with NewEventForm)
+    if (primaryAct === act) return;
+    onChange({ ...row, werkzaamheden: act });
   }
 
   return (
@@ -102,14 +118,16 @@ export default function TripRowCard({
       </View>
 
       {/* ── Activity picker — FIRST ──
-          One pair per row, all options always visible. Suggested ones are brighter.
-          No option is locked out — driver can always pick freely. */}
+          One pair per row, all options visible. Suggested ones are brighter.
+          Start/Stop are dimmed (not locked) when this isn't the day's first/last event —
+          same rule as the new-event form, so a correction can't move the day's boundaries. */}
       <View style={styles.activityGrid}>
         {ACTIVITY_ORDER.map(act => {
           const meta = ACTIVITY_META[act];
           const isSelected = selectedActs.includes(act);
           const isSuggested = suggestedActivities.includes(act);
           const isOther = !isSuggested && suggestedActivities.length > 0;
+          const disallowed = activityDisallowed(act);
           return (
             <TouchableOpacity
               key={act}
@@ -118,6 +136,7 @@ export default function TripRowCard({
                 { borderColor: meta.borderColor, backgroundColor: meta.inactiveBg },
                 isSelected && { backgroundColor: meta.activeBg, borderColor: meta.activeBg },
                 isOther && styles.actChipMuted,
+                disallowed && styles.actChipDisabled,
               ]}
               onPress={() => handleActivityToggle(act)}
               activeOpacity={0.7}
@@ -249,6 +268,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6, paddingHorizontal: 4, gap: 6,
   },
   actChipMuted: { opacity: 0.45 },
+  actChipDisabled: { opacity: 0.15 },
   actLabel: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
   actLabelMuted: {},
 

@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
+import { useLang } from '../i18n/LanguageContext';
 
 const PRESETS = [0, 15, 30, 45, 60, 90];
 
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export default function BreakPicker({ value, onChange }: Props) {
+  const { t } = useLang();
   const num = parseInt(value, 10);
 
   return (
@@ -21,7 +23,7 @@ export default function BreakPicker({ value, onChange }: Props) {
             onPress={() => onChange(String(p))}
           >
             <Text style={[styles.chipTxt, num === p && styles.chipTxtActive]}>
-              {p === 0 ? 'No break' : `${p}m`}
+              {p === 0 ? t.breakNone : `${p}m`}
             </Text>
           </TouchableOpacity>
         ))}
@@ -30,7 +32,7 @@ export default function BreakPicker({ value, onChange }: Props) {
         value={value}
         onChangeText={onChange}
         keyboardType="numeric"
-        placeholder="Custom min"
+        placeholder={t.breakCustomPlaceholder}
         style={styles.custom}
         autoCapitalize="none"
         autoCorrect={false}

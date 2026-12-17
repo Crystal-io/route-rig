@@ -1,4 +1,9 @@
 import { DagstaatForm } from '../types';
+import { translations, getActLabel } from '../i18n/translations';
+
+// The PDF is the official paper form handed to the employer's administration — it stays in Dutch
+// no matter which language the driver's interface is set to.
+const nl = translations.nl;
 
 function escHtml(s: string | undefined | null): string {
   if (!s) return '';
@@ -16,8 +21,22 @@ function totaalKm(form: DagstaatForm): string {
   return diff > 0 ? diff.toString() : '';
 }
 
+function werkzaamhedenLabel(raw: string): string {
+  return raw
+    ? raw.split(',').map(s => getActLabel(s.trim(), nl)).join(', ')
+    : '';
+}
+
 export function buildPdfHtml(form: DagstaatForm): string {
-  const rows = form.rows.map(r => `
+  // Printed in the order the driver actually did them, like the paper form, not entry order
+  // (an event added later via History, or moved by a date change, can be earlier in the day).
+  const sortedRows = [...form.rows].sort((a, b) => {
+    const ta = a.aankomsttijd || a.vertrektijd || '';
+    const tb = b.aankomsttijd || b.vertrektijd || '';
+    return ta.localeCompare(tb);
+  });
+
+  const rows = sortedRows.map(r => `
     <tr>
       <td>${escHtml(r.plaatsnaam)}</td>
       <td>${escHtml(r.kmStand)}</td>
@@ -28,7 +47,7 @@ export function buildPdfHtml(form: DagstaatForm): string {
       <td>${escHtml(r.correctieCao)}</td>
       <td>${escHtml(r.containerNr)}</td>
       <td>${escHtml(r.ritNr)}</td>
-      <td>${escHtml(r.werkzaamheden)}</td>
+      <td>${escHtml(werkzaamhedenLabel(r.werkzaamheden))}</td>
     </tr>`).join('');
 
   // pad to at least 10 rows so it looks like the paper form
@@ -71,7 +90,8 @@ export function buildPdfHtml(form: DagstaatForm): string {
   <div class="cell"><span class="label">Kenteken:</span> ${escHtml(form.kenteken)}</div>
   <div class="cell"><span class="label">Week Nr:</span> ${escHtml(form.weekNr)}</div>
   <div class="cell"><span class="label">Naam:</span> ${escHtml(form.naam)}</div>
-  <div class="cell"><span class="label">ON:</span> ${form.onJaNee ? 'Ja' : 'Nee'}</div>
+  <!-- Not collected from the driver (no UI field): left blank for the employer's administration -->
+  <div class="cell"><span class="label">ON:</span> &nbsp;</div>
   <div class="cell"><span class="label">Dagtotaal Maut:</span> ${escHtml(form.dagtotaalMaut)}</div>
 </div>
 

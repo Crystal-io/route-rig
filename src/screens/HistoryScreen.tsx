@@ -13,7 +13,7 @@ import { getProfile } from '../storage/profile';
 import { buildPdfHtml } from '../pdf/template';
 import { useLang } from '../i18n/LanguageContext';
 import { computeDayState, findPreviousKm } from '../utils/dayState';
-import { extractKmFromRows } from '../utils/dayForm';
+import { extractKmFromRows, toDateStr } from '../utils/dayForm';
 import EventSummaryCard from '../components/EventSummaryCard';
 import TripRowCard from '../components/TripRowCard';
 import NewEventForm from '../components/NewEventForm';
@@ -33,7 +33,8 @@ function formatDate(iso: string) {
   } catch { return iso; }
 }
 
-function todayStr() { return new Date().toISOString().slice(0, 10); }
+// Local calendar date, not UTC (see utils/dayForm.ts) — only used as a fallback when a day has no date yet
+function todayStr() { return toDateStr(new Date()); }
 
 async function deletePdf(uri: string) {
   try { await FileSystem.deleteAsync(uri, { idempotent: true }); } catch {}
@@ -134,7 +135,11 @@ export default function HistoryScreen({ onOpen, refreshTrigger, onSaved }: Props
     if (!localForm) return;
     const rows = [...localForm.rows];
     rows[idx] = row;
-    const updated = { ...localForm, rows, updatedAt: new Date().toISOString() };
+    // Auto-sync daily begin/end KM from rows, same as FormScreen
+    const { begin, eind } = extractKmFromRows(rows);
+    const updated = {
+      ...localForm, rows, beginstandKm: begin, eindstandKm: eind, updatedAt: new Date().toISOString(),
+    };
     setLocalForm(updated);
     // Persist immediately
     saveDagstaat(updated).then(() => {
@@ -160,7 +165,10 @@ export default function HistoryScreen({ onOpen, refreshTrigger, onSaved }: Props
   function deleteRow(idx: number) {
     if (!localForm || localForm.rows.length <= 1) return;
     const rows = localForm.rows.filter((_, i) => i !== idx);
-    const updated = { ...localForm, rows, updatedAt: new Date().toISOString() };
+    const { begin, eind } = extractKmFromRows(rows);
+    const updated = {
+      ...localForm, rows, beginstandKm: begin, eindstandKm: eind, updatedAt: new Date().toISOString(),
+    };
     setLocalForm(updated);
     saveDagstaat(updated).then(() => {
       setItems(prev => prev.map(i => i.id === updated.id ? updated : i));
@@ -234,6 +242,8 @@ export default function HistoryScreen({ onOpen, refreshTrigger, onSaved }: Props
                   onChange={r => updateRow(idx, r)}
                   onDelete={() => deleteRow(idx)}
                   canDelete={savedRows.length > 1}
+                  isFirstEvent={sortIdx === 0}
+                  isLastEvent={sortIdx === sortedRows.length - 1}
                 />
                 <TouchableOpacity style={s.doneEditBtn} onPress={() => setEditingRowId(null)}>
                   <Text style={s.doneEditTxt}>{t.historyDone}</Text>
@@ -324,7 +334,7 @@ export default function HistoryScreen({ onOpen, refreshTrigger, onSaved }: Props
                 </TouchableOpacity>
                 <TouchableOpacity style={s.actBtn} onPress={() => handleEmail(item)} disabled={busy}>
                   <Text style={s.actIcon}>✉️</Text>
-                  <Text style={s.actLbl}>Mail</Text>
+                  <Text style={s.actLbl}>{t.actionMail}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={[s.actBtn, s.actBtnDel]} onPress={() => handleDelete(item)}>
                   <Text style={s.actIcon}>🗑</Text>
