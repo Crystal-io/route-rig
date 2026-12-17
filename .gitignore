@@ -39,3 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# unrelated scaffold left over from an earlier `create-expo-app` experiment —
+# not part of this app, kept locally only
+/driver/

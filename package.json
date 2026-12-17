@@ -2,6 +2,11 @@
   "name": "driver",
   "version": "1.0.0",
   "main": "index.ts",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Crystal-io/route-rig.git"
+  },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/datetimepicker": "9.2.1",
